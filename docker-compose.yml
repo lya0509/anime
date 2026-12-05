@@ -1,0 +1,118 @@
+name: echado-anime
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: echado-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-anime}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-anime_dev_password}
+      POSTGRES_DB: ${POSTGRES_DB:-anime_streaming}
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-anime} -d ${POSTGRES_DB:-anime_streaming}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - anime_internal
+
+  redis:
+    image: redis:7-alpine
+    container_name: echado-redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - anime_internal
+
+  hianime-api:
+    build:
+      context: ./scrapers/hianime
+      dockerfile: Dockerfile
+    container_name: echado-hianime-api
+    restart: unless-stopped
+    environment:
+      PORT: 3001
+      HOST: 0.0.0.0
+    ports:
+      - "3001:3001"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3001/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+    networks:
+      - anime_internal
+
+  animeflv-api:
+    build:
+      context: ./scrapers/animeflv
+      dockerfile: Dockerfile
+    container_name: echado-animeflv-api
+    restart: unless-stopped
+    environment:
+      PORT: 3002
+      HOST: 0.0.0.0
+    ports:
+      - "3002:3002"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3002/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+    networks:
+      - anime_internal
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: echado-backend
+    restart: unless-stopped
+    environment:
+      BFF_PORT: 4000
+      BFF_HOST: 0.0.0.0
+      BFF_PUBLIC_URL: ${BFF_PUBLIC_URL:-http://localhost:4000}
+      DATABASE_URL: ${DATABASE_URL:-postgresql://anime:anime_dev_password@postgres:5432/anime_streaming}
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379}
+      HIANIME_SCRAPER_URL: http://hianime-api:3001
+      ANIMEFLV_SCRAPER_URL: http://animeflv-api:3002
+    ports:
+      - "4000:4000"
+    volumes:
+      - downloads_data:/app/downloads
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      hianime-api:
+        condition: service_started
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:4000/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+    networks:
+      - anime_internal
+
+volumes:
+  postgres_data:
+  redis_data:
+  downloads_data:
+
+networks:
+  anime_internal:
+    driver: bridge

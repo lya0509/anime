@@ -1,0 +1,89 @@
+import type {
+  AnimeDetail,
+  AnimeSummary,
+  DownloadJob,
+  Episode,
+  EpisodeStreams,
+  ProviderLang,
+} from '../../../packages/shared/src/anime.ts';
+
+const API_BASE = (import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:4000/api/v1').replace(
+  /\/+$/,
+  ''
+);
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(`${API_BASE}${path}`, {
+    headers: { 'Content-Type': 'application/json', ...(init?.headers ?? {}) },
+    ...init,
+  });
+  if (!res.ok) {
+    throw new Error(`API ${res.status}: ${await res.text()}`);
+  }
+  if (res.status === 204) return undefined as T;
+  return (await res.json()) as T;
+}
+
+export const api = {
+  getTrending(lang: ProviderLang) {
+    return request<{ spotlight: AnimeSummary[]; trending: AnimeSummary[] }>(
+      `/catalog/trending?lang=${lang}`
+    );
+  },
+
+  search(q: string, lang: ProviderLang, page = 1) {
+    const params = new URLSearchParams({ q, lang, page: String(page) });
+    return request<{ results: AnimeSummary[]; hasNextPage: boolean }>(
+      `/catalog/search?${params.toString()}`
+    );
+  },
+
+  getDetail(id: string, lang: ProviderLang) {
+    return request<AnimeDetail>(`/catalog/anime/${encodeURIComponent(id)}?lang=${lang}`);
+  },
+
+  getEpisodes(id: string, lang: ProviderLang) {
+    return request<{ animeId: string; total: number; episodes: Episode[] }>(
+      `/catalog/anime/${encodeURIComponent(id)}/episodes?lang=${lang}`
+    );
+  },
+
+  getStreams(episodeId: string, lang: ProviderLang, category = 'sub') {
+    const params = new URLSearchParams({ episodeId, lang, category });
+    return request<EpisodeStreams>(`/catalog/streams?${params.toString()}`);
+  },
+
+  saveProgress(payload: {
+    animeId: string;
+    episodeId: string;
+    episodeNumber: number;
+    positionSeconds: number;
+    durationSeconds: number;
+  }) {
+    return request('/user/progress', {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  requestDownload(payload: {
+    animeId: string;
+    episodeId: string;
+    episodeNumber: number;
+    title: string;
+    hlsUrl: string;
+  }) {
+    return request<DownloadJob>('/downloads', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  listDownloads() {
+    return request<{ items: DownloadJob[] }>('/downloads');
+  },
+
+  getDownloadFileUrl(jobId: string) {
+    return `${API_BASE}/downloads/${encodeURIComponent(jobId)}/file`;
+  },
+};

@@ -1,0 +1,20 @@
+{
+  "expo": {
+    "name": "Echado Anime",
+    "slug": "echado-anime",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "dark",
+    "backgroundColor": "#0b0d12",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.echado.anime"
+    },
+    "android": {
+      "package": "com.echado.anime",
+      "adaptiveIcon": {
+        "backgroundColor": "#0b0d12"
+      }
+    }
+  }
+}

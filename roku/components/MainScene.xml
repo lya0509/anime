@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<component name="MainScene" extends="Scene">
+  <script type="text/brightscript" uri="pkg:/components/MainScene.brs" />
+  <children>
+    <Rectangle id="bg" width="1920" height="1080" color="0x0B0D12FF" />
+    <Label
+      id="headerTitle"
+      translation="[80, 48]"
+      text="ECHADO ANIME — TV"
+      color="0xF47521FF"
+      font="font:LargeBoldSystemFont"
+    />
+    <Label
+      id="statusLabel"
+      translation="[80, 108]"
+      text="Conectando al BFF..."
+      color="0x9CA3AFFF"
+      font="font:SmallSystemFont"
+    />
+    <RowList
+      id="catalogRowList"
+      translation="[80, 170]"
+      itemComponentName="SimpleRowListItem"
+      numRows="2"
+      itemSize="[1760, 360]"
+      rowItemSize="[[220, 320]]"
+      rowItemSpacing="[[24, 0]]"
+      showRowLabel="[true]"
+      rowLabelColor="0xF3F4F6FF"
+      focusBitmapBlendColor="0xF47521FF"
+    />
+    <Video
+      id="videoPlayer"
+      width="1920"
+      height="1080"
+      visible="false"
+    />
+  </children>
+</component>

@@ -1,0 +1,37 @@
+# Dependencies
+node_modules/
+.pnp
+.pnp.js
+
+# Builds & Dist
+dist/
+build/
+.vite/
+.expo/
+web-build/
+roku/dist/
+
+# Environment & Secrets
+.env
+.env.local
+.env.*.local
+
+# Logs & Runtime
+logs/
+*.log
+npm-debug.log*
+downloads/
+*.mp4
+*.ts.tmp
+
+# Databases
+*.sqlite
+*.sqlite3
+*.db
+pgdata/
+
+# OS & Editors
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
