@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import {
   ArrowLeft,
+  ChevronLeft,
+  ChevronRight,
   Download,
   Heart,
   Music,
@@ -21,20 +23,51 @@ import { ThemeProvider, useThemePrefs } from './context/ThemeContext.tsx';
 import { ThemeStudio } from './components/ThemeStudio.tsx';
 import { VideoPlayer } from './components/VideoPlayer.tsx';
 
+const CATEGORIES = [
+  { id: 'ALL', label: 'Todos' },
+  { id: 'Action', label: 'Acción' },
+  { id: 'Adventure', label: 'Aventura' },
+  { id: 'Comedy', label: 'Comedia' },
+  { id: 'Drama', label: 'Drama' },
+  { id: 'Fantasy', label: 'Fantasía' },
+  { id: 'Romance', label: 'Romance' },
+  { id: 'Sci-Fi', label: 'Ciencia Ficción' },
+  { id: 'Slice of Life', label: 'Recuentos de la vida' },
+  { id: 'Supernatural', label: 'Sobrenatural' },
+  { id: 'Thriller', label: 'Suspenso' },
+];
+
 function EchadoApp() {
   const { prefs, updatePrefs, isBgmPlaying, toggleBgm } = useThemePrefs();
-  const [lang, setLang] = useState<ProviderLang>('en');
+  const [lang, setLang] = useState<ProviderLang>('es');
   const [studioOpen, setStudioOpen] = useState(false);
 
   const [spotlight, setSpotlight] = useState<AnimeSummary[]>([]);
+  const [heroIndex, setHeroIndex] = useState(0);
   const [trending, setTrending] = useState<AnimeSummary[]>([]);
+  const [activeCategory, setActiveCategory] = useState<string>('ALL');
+  const [categoryResults, setCategoryResults] = useState<AnimeSummary[] | null>(null);
+  const [showFavoritesView, setShowFavoritesView] = useState(false);
+  const [favorites, setFavorites] = useState<AnimeSummary[]>(() => {
+    try {
+      const saved = localStorage.getItem('echado_favorites_v1');
+      return saved ? (JSON.parse(saved) as AnimeSummary[]) : [];
+    } catch {
+      return [];
+    }
+  });
   const [searchQuery, setSearchQuery] = useState('');
+  const [suggestions, setSuggestions] = useState<AnimeSummary[]>([]);
+  const [showSuggestions, setShowSuggestions] = useState(false);
   const [searchResults, setSearchResults] = useState<AnimeSummary[] | null>(null);
+  const [formatFilter, setFormatFilter] = useState<'ALL' | 'TV' | 'MOVIE' | 'OVA'>('ALL');
 
   const [selectedAnime, setSelectedAnime] = useState<AnimeDetail | null>(null);
   const [episodes, setEpisodes] = useState<Episode[]>([]);
   const [activeEpisode, setActiveEpisode] = useState<Episode | null>(null);
   const [streams, setStreams] = useState<EpisodeStreams | null>(null);
+  const [activeSourceIdx, setActiveSourceIdx] = useState(0);
+  const [streamError, setStreamError] = useState<string | null>(null);
   const [downloadMsg, setDownloadMsg] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
@@ -46,22 +79,84 @@ function EchadoApp() {
       .then((data) => {
         setSpotlight(data.spotlight);
         setTrending(data.trending);
+        setHeroIndex(0);
       })
       .catch(() => {})
       .finally(() => setLoading(false));
   }, [lang]);
 
+  // Auto-rotate Hero Carousel every 7 seconds
+  useEffect(() => {
+    if (spotlight.length <= 1 || selectedAnime || searchResults) return;
+    const timer = window.setInterval(() => {
+      setHeroIndex((prev) => (prev + 1) % spotlight.length);
+    }, 7000);
+    return () => window.clearInterval(timer);
+  }, [spotlight.length, selectedAnime, searchResults]);
+
+  // Live autocomplete suggestions while typing
+  useEffect(() => {
+    const q = searchQuery.trim();
+    if (q.length < 2) {
+      setSuggestions([]);
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      api
+        .search(q, lang)
+        .then((data) => {
+          setSuggestions(data.results.slice(0, 6));
+          setShowSuggestions(true);
+        })
+        .catch(() => setSuggestions([]));
+    }, 280);
+    return () => window.clearTimeout(timer);
+  }, [searchQuery, lang]);
+
   const handleSearch = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!searchQuery.trim()) {
+    const q = searchQuery.trim();
+    setShowSuggestions(false);
+    if (!q) {
       setSearchResults(null);
       return;
     }
     setLoading(true);
+    setSelectedAnime(null);
+    setFormatFilter('ALL');
     try {
-      const data = await api.search(searchQuery.trim(), lang);
+      const data = await api.search(q, lang);
       setSearchResults(data.results);
-      setSelectedAnime(null);
+    } catch {
+      setSearchResults([]);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const goHome = () => {
+    setSelectedAnime(null);
+    setSearchResults(null);
+    setCategoryResults(null);
+    setShowFavoritesView(false);
+    setActiveCategory('ALL');
+    setSearchQuery('');
+    setStreamError(null);
+  };
+
+  const selectCategory = async (categoryId: string) => {
+    setActiveCategory(categoryId);
+    setSearchResults(null);
+    if (categoryId === 'ALL') {
+      setCategoryResults(null);
+      return;
+    }
+    setLoading(true);
+    try {
+      const data = await api.getByGenre(categoryId, lang);
+      setCategoryResults(data.results);
+    } catch {
+      setCategoryResults([]);
     } finally {
       setLoading(false);
     }
@@ -70,16 +165,23 @@ function EchadoApp() {
   const openAnime = async (anime: AnimeSummary) => {
     setLoading(true);
     setDownloadMsg(null);
+    setStreamError(null);
+    setStreams(null);
     try {
-      const [detail, epData] = await Promise.all([
-        api.getDetail(anime.id, lang),
-        api.getEpisodes(anime.id, lang),
-      ]);
+      const detail = await api.getDetail(anime.id, lang);
       setSelectedAnime(detail);
-      setEpisodes(epData.episodes);
-      if (epData.episodes.length > 0) {
-        await playEpisode(epData.episodes[0]);
+
+      try {
+        const epData = await api.getEpisodes(anime.id, lang);
+        setEpisodes(epData.episodes);
+        if (epData.episodes.length > 0) {
+          await playEpisode(epData.episodes[0]);
+        }
+      } catch {
+        setEpisodes([]);
       }
+    } catch {
+      setStreamError('No se pudo cargar la ficha del anime.');
     } finally {
       setLoading(false);
     }
@@ -88,16 +190,48 @@ function EchadoApp() {
   const playEpisode = async (ep: Episode) => {
     setActiveEpisode(ep);
     setDownloadMsg(null);
-    const data = await api.getStreams(ep.id, lang);
-    setStreams(data);
+    setStreamError(null);
+    setStreams(null);
+    setActiveSourceIdx(0);
+    try {
+      const data = await api.getStreams(ep.id, lang);
+      setStreams(data);
+      if (!data.sources?.length) {
+        setStreamError('No hay fuentes de video disponibles para este episodio.');
+      }
+    } catch {
+      setStreamError('No se pudo resolver el video en anime1v-api para este episodio.');
+    }
   };
+
+  const toggleFavorite = (anime: AnimeSummary) => {
+    setFavorites((prev) => {
+      const exists = prev.some((item) => item.id === anime.id);
+      const next = exists ? prev.filter((item) => item.id !== anime.id) : [anime, ...prev];
+      localStorage.setItem('echado_favorites_v1', JSON.stringify(next));
+      setDownloadMsg(
+        exists
+          ? `"${anime.title}" eliminado de Mi Lista de Favoritos`
+          : `"${anime.title}" agregado a Mi Lista de Favoritos`
+      );
+      return next;
+    });
+  };
+
+  const isFavorite = (animeId: string) => favorites.some((item) => item.id === animeId);
 
   const pinAsFavorite = (anime: { title: string; poster: string }) => {
     updatePrefs({ favoriteAnimeTitle: anime.title, wallpaperUrl: anime.poster });
+    setDownloadMsg(`Tema y fondo actualizados a "${anime.title}"`);
   };
 
   const triggerDownload = async () => {
-    if (!selectedAnime || !activeEpisode || !streams?.sources[0]) return;
+    const activeSrc = streams?.sources[activeSourceIdx];
+    if (!selectedAnime || !activeEpisode || !activeSrc) return;
+    if (!activeSrc.isM3U8 && !activeSrc.url.endsWith('.mp4')) {
+      setDownloadMsg('Este servidor es un reproductor embebido; la descarga directa MP4 requiere un stream HLS (.m3u8).');
+      return;
+    }
     setDownloadMsg('Encolando descarga MP4...');
     try {
       const job = await api.requestDownload({
@@ -105,7 +239,7 @@ function EchadoApp() {
         episodeId: activeEpisode.id,
         episodeNumber: activeEpisode.number,
         title: selectedAnime.title,
-        hlsUrl: streams.sources[0].url,
+        hlsUrl: activeSrc.url,
       });
       setDownloadMsg(`Descarga iniciada (ID: ${job.id.slice(0, 8)})`);
     } catch {
@@ -113,8 +247,18 @@ function EchadoApp() {
     }
   };
 
-  const hero = spotlight[0] ?? trending[0];
-  const displayList = searchResults ?? trending;
+  const hero = spotlight[heroIndex] ?? trending[0];
+  const rawList = showFavoritesView ? favorites : (searchResults ?? categoryResults ?? trending);
+  const displayList =
+    searchResults && formatFilter !== 'ALL'
+      ? rawList.filter((item) => {
+          const t = (item.type ?? 'TV').toUpperCase();
+          if (formatFilter === 'TV') return t === 'TV' || t === 'TV_SHORT' || t === 'ONA';
+          if (formatFilter === 'MOVIE') return t === 'MOVIE';
+          if (formatFilter === 'OVA') return t === 'OVA' || t === 'SPECIAL';
+          return true;
+        })
+      : rawList;
 
   return (
     <div className="app-shell">
@@ -126,34 +270,49 @@ function EchadoApp() {
       )}
 
       <header className="navbar">
-        <div
-          className="brand"
-          onClick={() => {
-            setSelectedAnime(null);
-            setSearchResults(null);
-          }}
-        >
-          <span className="brand-dot" />
-          <span>ECHADO</span>
+        <div className="brand-pill" onClick={goHome}>
+          <span className="brand-badge">ECHADO</span>
+          <span className="brand-sub">ANIME</span>
         </div>
 
-        <form className="search-form" onSubmit={handleSearch}>
-          <Search size={16} color="var(--text-muted)" />
-          <input
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Buscar anime..."
-          />
-        </form>
-
-        <div className="nav-controls">
-          <div className="lang-toggle">
-            <button className={lang === 'en' ? 'active' : ''} onClick={() => setLang('en')}>
-              EN (HiAnime)
-            </button>
-            <button className={lang === 'es' ? 'active' : ''} onClick={() => setLang('es')}>
-              ES (AnimeFLV)
-            </button>
+        <div className="nav-right">
+          <div className="search-container">
+            <form className="search-form" onSubmit={handleSearch}>
+              <Search size={16} color="var(--text-muted)" />
+              <input
+                value={searchQuery}
+                onFocus={() => suggestions.length > 0 && setShowSuggestions(true)}
+                onBlur={() => window.setTimeout(() => setShowSuggestions(false), 180)}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Buscar anime (ej. Dragon Ball)..."
+              />
+              <button type="submit" className="search-submit-btn">
+                Buscar
+              </button>
+            </form>
+            {showSuggestions && suggestions.length > 0 && (
+              <div className="autocomplete-dropdown">
+                {suggestions.map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    className="autocomplete-item"
+                    onMouseDown={() => {
+                      setShowSuggestions(false);
+                      openAnime(item);
+                    }}
+                  >
+                    <img src={item.poster} alt={item.title} />
+                    <div>
+                      <div className="autocomplete-title">{item.title}</div>
+                      <div className="autocomplete-meta">
+                        {item.type} {item.rating ? `· ${item.rating}` : ''}
+                      </div>
+                    </div>
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
 
           {prefs.bgmUrl && (
@@ -161,6 +320,17 @@ function EchadoApp() {
               {isBgmPlaying ? <Music size={16} color="var(--accent)" /> : <VolumeX size={16} />}
             </button>
           )}
+
+          <button
+            className={showFavoritesView ? 'btn-primary' : 'btn-secondary'}
+            onClick={() => {
+              setSelectedAnime(null);
+              setSearchResults(null);
+              setShowFavoritesView((v) => !v);
+            }}
+          >
+            <Heart size={16} /> Mi Lista ({favorites.length})
+          </button>
 
           <button className="btn-secondary" onClick={() => setStudioOpen(true)}>
             <Sparkles size={16} color="var(--accent)" /> Personalizar
@@ -171,15 +341,25 @@ function EchadoApp() {
       <main className="main-content">
         {selectedAnime ? (
           <div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '1rem' }}>
+            <div className="top-action-bar">
               <button className="btn-secondary" onClick={() => setSelectedAnime(null)}>
                 <ArrowLeft size={16} /> Volver al catálogo
               </button>
               <div style={{ display: 'flex', gap: '0.6rem' }}>
-                <button className="btn-secondary" onClick={() => pinAsFavorite(selectedAnime)}>
-                  <Heart size={16} color="var(--accent)" /> Fijar como favorito
+                <button
+                  className={isFavorite(selectedAnime.id) ? 'btn-primary' : 'btn-secondary'}
+                  onClick={() => toggleFavorite(selectedAnime)}
+                >
+                  <Heart size={16} /> {isFavorite(selectedAnime.id) ? 'En Mi Lista' : '+ Mi Lista'}
                 </button>
-                <button className="btn-primary" onClick={triggerDownload}>
+                <button className="btn-secondary" onClick={() => pinAsFavorite(selectedAnime)}>
+                  <Sparkles size={16} color="var(--accent)" /> Usar como fondo
+                </button>
+                <button
+                  className="btn-primary"
+                  onClick={triggerDownload}
+                  disabled={!streams?.sources[0]}
+                >
                   <Download size={16} /> Descargar MP4
                 </button>
               </div>
@@ -193,32 +373,63 @@ function EchadoApp() {
 
             <div className="player-layout">
               <div>
-                {streams?.sources[0] ? (
-                  <VideoPlayer
-                    src={streams.sources[0].url}
-                    subtitles={streams.subtitles}
-                    onProgress={(pos, dur) => {
-                      if (activeEpisode) {
-                        api
-                          .saveProgress({
-                            animeId: selectedAnime.id,
-                            episodeId: activeEpisode.id,
-                            episodeNumber: activeEpisode.number,
-                            positionSeconds: pos,
-                            durationSeconds: dur,
-                          })
-                          .catch(() => {});
-                      }
-                    }}
-                  />
+                {streams?.sources[activeSourceIdx] ? (
+                  <>
+                    <VideoPlayer
+                      src={streams.sources[activeSourceIdx].url}
+                      isM3U8={streams.sources[activeSourceIdx].isM3U8}
+                      subtitles={streams.subtitles}
+                      onProgress={(pos, dur) => {
+                        if (activeEpisode) {
+                          api
+                            .saveProgress({
+                              animeId: selectedAnime.id,
+                              episodeId: activeEpisode.id,
+                              episodeNumber: activeEpisode.number,
+                              positionSeconds: pos,
+                              durationSeconds: dur,
+                            })
+                            .catch(() => {});
+                        }
+                      }}
+                    />
+                    {streams.sources.length > 1 && (
+                      <div className="categories-bar" style={{ marginTop: '0.75rem', marginBottom: 0 }}>
+                        <span className="categories-label">Servidores:</span>
+                        {streams.sources.map((src, idx) => (
+                          <button
+                            key={`${src.quality}-${idx}`}
+                            className={`category-pill ${idx === activeSourceIdx ? 'active' : ''}`}
+                            onClick={() => setActiveSourceIdx(idx)}
+                          >
+                            {src.quality}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </>
                 ) : (
-                  <div className="video-wrapper" />
+                  <div className="video-wrapper video-placeholder">
+                    <img src={selectedAnime.poster} alt={selectedAnime.title} className="placeholder-bg" />
+                    <div className="placeholder-overlay">
+                      <Play size={42} color="var(--accent)" />
+                      <p>{streamError ?? 'Cargando fuente de video...'}</p>
+                    </div>
+                  </div>
                 )}
+
                 <h2 style={{ marginTop: '1rem' }}>
-                  {selectedAnime.title} — Ep. {activeEpisode?.number}
+                  {selectedAnime.title} {activeEpisode ? `— Ep. ${activeEpisode.number}` : ''}
                 </h2>
-                <p style={{ color: 'var(--text-muted)', marginTop: '0.5rem', lineHeight: 1.5 }}>
-                  {selectedAnime.synopsis}
+                <div className="genre-chips">
+                  {selectedAnime.genres?.map((g) => (
+                    <span key={g} className="genre-chip">
+                      {g}
+                    </span>
+                  ))}
+                </div>
+                <p style={{ color: 'var(--text-muted)', marginTop: '0.75rem', lineHeight: 1.6 }}>
+                  {selectedAnime.synopsis || 'Sin sinopsis disponible.'}
                 </p>
               </div>
 
@@ -238,15 +449,50 @@ function EchadoApp() {
           </div>
         ) : (
           <>
-            {hero && !searchResults && (
+            {searchResults && (
+              <>
+                <div className="top-action-bar">
+                  <button className="btn-secondary" onClick={goHome}>
+                    <ArrowLeft size={16} /> Volver al inicio
+                  </button>
+                  <span style={{ color: 'var(--text-muted)', fontSize: '0.9rem' }}>
+                    {displayList.length} resultados encontrados
+                  </span>
+                </div>
+                <div className="categories-bar">
+                  <span className="categories-label">Formato:</span>
+                  {(
+                    [
+                      { id: 'ALL', label: 'Todos' },
+                      { id: 'TV', label: 'Anime (TV)' },
+                      { id: 'MOVIE', label: 'Película' },
+                      { id: 'OVA', label: 'OVA' },
+                    ] as const
+                  ).map((f) => (
+                    <button
+                      key={f.id}
+                      className={`category-pill ${formatFilter === f.id ? 'active' : ''}`}
+                      onClick={() => setFormatFilter(f.id)}
+                    >
+                      {f.label}
+                    </button>
+                  ))}
+                </div>
+              </>
+            )}
+
+            {hero && !searchResults && !showFavoritesView && (
               <section
                 className="hero-banner"
-                style={{ backgroundImage: `url(${prefs.wallpaperUrl || hero.poster})` }}
+                style={{ backgroundImage: `url(${hero.poster})` }}
               >
                 <div className="hero-overlay" />
                 <div className="hero-content">
-                  <span className="hero-badge">{prefs.favoriteAnimeTitle} · Destacado</span>
+                  <span className="hero-badge">
+                    {prefs.favoriteAnimeTitle} · Destacado {heroIndex + 1}/{spotlight.length || 1}
+                  </span>
                   <h1>{hero.title}</h1>
+                  {hero.rating && <p className="hero-rating">{hero.rating} · {hero.type}</p>}
                   <div className="hero-actions">
                     <button className="btn-primary" onClick={() => openAnime(hero)}>
                       <Play size={18} /> Ver ahora
@@ -256,15 +502,69 @@ function EchadoApp() {
                     </button>
                   </div>
                 </div>
+
+                {spotlight.length > 1 && (
+                  <div className="hero-carousel-controls">
+                    <button
+                      className="icon-btn"
+                      onClick={() =>
+                        setHeroIndex((prev) => (prev - 1 + spotlight.length) % spotlight.length)
+                      }
+                      aria-label="Anterior"
+                    >
+                      <ChevronLeft size={18} />
+                    </button>
+                    <div className="carousel-dots">
+                      {spotlight.map((item, idx) => (
+                        <button
+                          key={item.id}
+                          className={`carousel-dot ${idx === heroIndex ? 'active' : ''}`}
+                          onClick={() => setHeroIndex(idx)}
+                          aria-label={`Slide ${idx + 1}`}
+                        />
+                      ))}
+                    </div>
+                    <button
+                      className="icon-btn"
+                      onClick={() => setHeroIndex((prev) => (prev + 1) % spotlight.length)}
+                      aria-label="Siguiente"
+                    >
+                      <ChevronRight size={18} />
+                    </button>
+                  </div>
+                )}
               </section>
             )}
 
+            {!searchResults && !showFavoritesView && (
+              <div className="categories-bar">
+                <span className="categories-label">Categorías:</span>
+                {CATEGORIES.map((cat) => (
+                  <button
+                    key={cat.id}
+                    className={`category-pill ${activeCategory === cat.id ? 'active' : ''}`}
+                    onClick={() => selectCategory(cat.id)}
+                  >
+                    {cat.label}
+                  </button>
+                ))}
+              </div>
+            )}
+
             <h2 className="section-title">
-              {searchResults ? `Resultados para "${searchQuery}"` : 'Tendencias y Estrenos'}
+              {showFavoritesView
+                ? `Mi Lista de Favoritos (${favorites.length})`
+                : searchResults
+                  ? `Resultados para "${searchQuery}"`
+                  : activeCategory !== 'ALL'
+                    ? `Categoría: ${CATEGORIES.find((c) => c.id === activeCategory)?.label}`
+                    : 'Tendencias y Estrenos'}
             </h2>
 
             {loading ? (
               <p style={{ color: 'var(--text-muted)' }}>Cargando catálogo...</p>
+            ) : displayList.length === 0 ? (
+              <p style={{ color: 'var(--text-muted)' }}>No se encontraron resultados.</p>
             ) : (
               <div className="anime-grid">
                 {displayList.map((anime) => (
@@ -274,7 +574,7 @@ function EchadoApp() {
                       <div className="anime-card-title">{anime.title}</div>
                       <div className="anime-card-meta">
                         <span>{anime.type}</span>
-                        <span>{anime.episodesSub ? `SUB ${anime.episodesSub}` : anime.lang.toUpperCase()}</span>
+                        <span>{anime.rating ?? anime.lang.toUpperCase()}</span>
                       </div>
                     </div>
                   </article>
@@ -285,7 +585,12 @@ function EchadoApp() {
         )}
       </main>
 
-      <ThemeStudio open={studioOpen} onClose={() => setStudioOpen(false)} />
+      <ThemeStudio
+        open={studioOpen}
+        onClose={() => setStudioOpen(false)}
+        lang={lang}
+        onChangeLang={setLang}
+      />
     </div>
   );
 }

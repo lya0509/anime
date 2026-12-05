@@ -1,5 +1,6 @@
 import React from 'react';
-import { Music, Palette, RotateCcw, Sparkles, Volume2, X } from 'lucide-react';
+import { Globe, Music, Palette, RotateCcw, Sparkles, Volume2, X } from 'lucide-react';
+import type { ProviderLang } from '../../../packages/shared/src/anime.ts';
 import { useThemePrefs } from '../context/ThemeContext.tsx';
 
 const ACCENT_PRESETS = [
@@ -10,10 +11,12 @@ const ACCENT_PRESETS = [
   { name: 'Emerald', color: '#10b981' },
 ];
 
-export const ThemeStudio: React.FC<{ open: boolean; onClose: () => void }> = ({
-  open,
-  onClose,
-}) => {
+export const ThemeStudio: React.FC<{
+  open: boolean;
+  onClose: () => void;
+  lang: ProviderLang;
+  onChangeLang: (lang: ProviderLang) => void;
+}> = ({ open, onClose, lang, onChangeLang }) => {
   const { prefs, updatePrefs, resetPrefs } = useThemePrefs();
 
   if (!open) return null;
@@ -31,35 +34,39 @@ export const ThemeStudio: React.FC<{ open: boolean; onClose: () => void }> = ({
         <header className="studio-header">
           <div className="studio-title">
             <Sparkles size={20} color="var(--accent)" />
-            <h2>Personalización Total</h2>
+            <h2>Personalizar Santuario</h2>
           </div>
           <button className="icon-btn" onClick={onClose} aria-label="Cerrar">
             <X size={20} />
           </button>
         </header>
 
-        <section className="studio-section">
-          <label className="studio-label">Anime Favorito (Título del Santuario)</label>
+        <section className="studio-card">
+          <div className="studio-label-row">
+            <Sparkles size={15} color="var(--accent)" />
+            <strong>1. Tu Anime Favorito y Fondo</strong>
+          </div>
+          <label className="studio-label">Nombre de tu santuario</label>
           <input
             className="studio-input"
             value={prefs.favoriteAnimeTitle}
             onChange={(e) => updatePrefs({ favoriteAnimeTitle: e.target.value })}
-            placeholder="Ej: Jujutsu Kaisen / One Piece"
+            placeholder="Ej: Jujutsu Kaisen / Dragon Ball"
           />
 
-          <label className="studio-label">Fondo Personalizado (URL de imagen / banner)</label>
+          <label className="studio-label">Wallpaper de fondo (URL o desde cualquier anime)</label>
           <input
             className="studio-input"
             value={prefs.wallpaperUrl}
             onChange={(e) => updatePrefs({ wallpaperUrl: e.target.value })}
-            placeholder="https://... (o fija un anime desde el catálogo)"
+            placeholder="https://..."
           />
         </section>
 
-        <section className="studio-section">
+        <section className="studio-card">
           <div className="studio-label-row">
-            <Palette size={16} />
-            <span>Color de Acento</span>
+            <Palette size={15} color="var(--accent)" />
+            <strong>2. Color de Acento</strong>
           </div>
           <div className="color-swatches">
             {ACCENT_PRESETS.map((preset) => (
@@ -81,13 +88,13 @@ export const ThemeStudio: React.FC<{ open: boolean; onClose: () => void }> = ({
           </div>
         </section>
 
-        <section className="studio-section">
+        <section className="studio-card">
           <div className="studio-label-row">
-            <Music size={16} />
-            <span>Música de Fondo (OST / BGM)</span>
+            <Music size={15} color="var(--accent)" />
+            <strong>3. Música de Fondo (OST / BGM)</strong>
           </div>
           <p className="studio-hint">
-            Se pausa automáticamente al reproducir un episodio y vuelve al salir.
+            Suena mientras exploras y se pausa sola al abrir un episodio.
           </p>
           <input
             className="studio-input"
@@ -95,10 +102,10 @@ export const ThemeStudio: React.FC<{ open: boolean; onClose: () => void }> = ({
             onChange={(e) =>
               updatePrefs({ bgmUrl: e.target.value, bgmTitle: 'OST Personalizado' })
             }
-            placeholder="URL directa de MP3 / OGG / Stream OST"
+            placeholder="Pega URL de MP3 / OGG"
           />
           <label className="file-upload-btn">
-            Subir MP3 / Audio local
+            Subir MP3 / Audio desde tu PC
             <input type="file" accept="audio/*" onChange={handleLocalAudio} hidden />
           </label>
 
@@ -121,8 +128,29 @@ export const ThemeStudio: React.FC<{ open: boolean; onClose: () => void }> = ({
               checked={prefs.bgmEnabled}
               onChange={(e) => updatePrefs({ bgmEnabled: e.target.checked })}
             />
-            <span>Activar música de fondo ({prefs.bgmTitle})</span>
+            <span>Activar música ({prefs.bgmTitle})</span>
           </label>
+        </section>
+
+        <section className="studio-card">
+          <div className="studio-label-row">
+            <Globe size={15} color="var(--accent)" />
+            <strong>4. Idioma de Sinopsis</strong>
+          </div>
+          <div className="lang-toggle">
+            <button
+              className={lang === 'es' ? 'active' : ''}
+              onClick={() => onChangeLang('es')}
+            >
+              Español
+            </button>
+            <button
+              className={lang === 'en' ? 'active' : ''}
+              onClick={() => onChangeLang('en')}
+            >
+              Inglés
+            </button>
+          </div>
         </section>
 
         <footer className="studio-footer">

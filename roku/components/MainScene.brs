@@ -7,7 +7,7 @@ sub init()
     m.rowList.observeField("rowItemSelected", "onItemSelected")
 
     m.catalogTask = CreateObject("roSGNode", "CatalogTask")
-    m.catalogTask.bffUrl = "http://192.168.1.100:4000/api/v1"
+    m.catalogTask.bffUrl = "http://172.16.0.19:4000/api/v1"
     m.catalogTask.observeField("content", "onCatalogLoaded")
     m.catalogTask.control = "RUN"
 end sub

@@ -1,6 +1,8 @@
 import type { FastifyInstance } from 'fastify';
 import { hiAnimeProvider } from '../providers/hianime.ts';
 import { animeFlvProvider } from '../providers/animeflv.ts';
+import { anilistProvider } from '../providers/anilist.ts';
+import { anime1vProvider } from '../providers/anime1v.ts';
 
 function pickProvider(lang?: string) {
   return lang === 'es' ? animeFlvProvider : hiAnimeProvider;
@@ -10,11 +12,18 @@ export async function registerCatalogRoutes(app: FastifyInstance): Promise<void>
   app.get<{ Querystring: { lang?: string } }>(
     '/api/v1/catalog/trending',
     async (req, reply) => {
+      const lang = req.query.lang === 'es' ? 'es' : 'en';
       try {
-        return await pickProvider(req.query.lang).getTrending();
+        // AniList GraphQL is instant (~200ms) and provides HD covers + ratings
+        return await anilistProvider.getTrending(lang);
       } catch (err) {
-        app.log.error(err);
-        return reply.code(502).send({ error: 'Failed to load trending catalog' });
+        app.log.warn(err, 'AniList trending failed, falling back to scraper');
+        try {
+          return await pickProvider(lang).getTrending();
+        } catch (fallbackErr) {
+          app.log.error(fallbackErr);
+          return reply.code(502).send({ error: 'Failed to load trending catalog' });
+        }
       }
     }
   );
@@ -26,12 +35,41 @@ export async function registerCatalogRoutes(app: FastifyInstance): Promise<void>
       if (!q) {
         return reply.code(400).send({ error: 'Query parameter "q" is required' });
       }
+      const lang = req.query.lang === 'es' ? 'es' : 'en';
+      const page = Math.max(1, Number(req.query.page ?? 1) || 1);
       try {
-        const page = Math.max(1, Number(req.query.page ?? 1) || 1);
-        return await pickProvider(req.query.lang).search(q, page);
+        const [anilistRes, spanishItems] = await Promise.all([
+          anilistProvider.search(q, lang, page),
+          page === 1 ? anime1vProvider.searchSpanish(q) : Promise.resolve([]),
+        ]);
+        const seen = new Set(anilistRes.results.map((r) => r.title.toLowerCase()));
+        const merged = [
+          ...anilistRes.results,
+          ...spanishItems.filter((item) => !seen.has(item.title.toLowerCase())),
+        ];
+        return { results: merged, hasNextPage: anilistRes.hasNextPage };
+      } catch (err) {
+        app.log.warn(err, 'AniList search failed, falling back to scraper');
+        try {
+          return await pickProvider(lang).search(q, page);
+        } catch (fallbackErr) {
+          app.log.error(fallbackErr);
+          return reply.code(502).send({ error: 'Failed to search catalog' });
+        }
+      }
+    }
+  );
+
+  app.get<{ Params: { genre: string }; Querystring: { page?: string; lang?: string } }>(
+    '/api/v1/catalog/genre/:genre',
+    async (req, reply) => {
+      const lang = req.query.lang === 'es' ? 'es' : 'en';
+      const page = Math.max(1, Number(req.query.page ?? 1) || 1);
+      try {
+        return await anilistProvider.getByGenre(req.params.genre, lang, page);
       } catch (err) {
         app.log.error(err);
-        return reply.code(502).send({ error: 'Failed to search catalog' });
+        return reply.code(502).send({ error: 'Failed to load category' });
       }
     }
   );
@@ -39,8 +77,13 @@ export async function registerCatalogRoutes(app: FastifyInstance): Promise<void>
   app.get<{ Params: { id: string }; Querystring: { lang?: string } }>(
     '/api/v1/catalog/anime/:id',
     async (req, reply) => {
+      const lang = req.query.lang === 'es' ? 'es' : 'en';
+      if (req.params.id.startsWith('anilist-')) {
+        const numericId = Number(req.params.id.replace('anilist-', ''));
+        return await anilistProvider.getDetail(numericId, lang);
+      }
       try {
-        return await pickProvider(req.query.lang).getDetail(req.params.id);
+        return await pickProvider(lang).getDetail(req.params.id);
       } catch (err) {
         app.log.error(err);
         return reply.code(502).send({ error: 'Failed to load anime details' });
@@ -51,8 +94,27 @@ export async function registerCatalogRoutes(app: FastifyInstance): Promise<void>
   app.get<{ Params: { id: string }; Querystring: { lang?: string } }>(
     '/api/v1/catalog/anime/:id/episodes',
     async (req, reply) => {
+      const lang = req.query.lang === 'es' ? 'es' : 'en';
+      if (req.params.id.startsWith('anilist-')) {
+        const numericId = Number(req.params.id.replace('anilist-', ''));
+        try {
+          const detail = await anilistProvider.getDetail(numericId, lang);
+          const count = Math.min(detail.totalEpisodes || 12, 100);
+          const episodes = Array.from({ length: count }, (_, idx) => ({
+            id: `${req.params.id}-ep-${idx + 1}`,
+            number: idx + 1,
+            title: `Episodio ${idx + 1}`,
+            isFiller: false,
+            thumbnail: detail.poster,
+          }));
+          return { animeId: req.params.id, total: episodes.length, episodes };
+        } catch (err) {
+          app.log.error(err);
+          return reply.code(502).send({ error: 'Failed to load episodes' });
+        }
+      }
       try {
-        const episodes = await pickProvider(req.query.lang).getEpisodes(req.params.id);
+        const episodes = await pickProvider(lang).getEpisodes(req.params.id);
         return { animeId: req.params.id, total: episodes.length, episodes };
       } catch (err) {
         app.log.error(err);
@@ -69,6 +131,34 @@ export async function registerCatalogRoutes(app: FastifyInstance): Promise<void>
       return reply.code(400).send({ error: 'Query parameter "episodeId" is required' });
     }
     try {
+      const anilistMatch = episodeId.match(/^anilist-(\d+)-ep-(\d+)$/);
+      if (anilistMatch) {
+        const anilistId = Number(anilistMatch[1]);
+        const epNum = Number(anilistMatch[2]);
+        const detail = (await anilistProvider.getDetail(
+          anilistId,
+          lang === 'es' ? 'es' : 'en'
+        )) as Awaited<ReturnType<typeof anilistProvider.getDetail>> & { romajiTitle?: string };
+
+        // AnimeAV1 indexes by Romaji (e.g. "Shingeki no Kyojin", "Boku no Hero Academia")
+        const candidates = [detail.romajiTitle, detail.title].filter(
+          (t): t is string => Boolean(t && t.trim())
+        );
+        for (const candidateTitle of candidates) {
+          try {
+            const res = await anime1vProvider.resolveEpisodeByTitle(
+              candidateTitle,
+              epNum,
+              episodeId,
+              detail.type
+            );
+            if (res.sources.length > 0) return res;
+          } catch {
+            // Try next title variant
+          }
+        }
+        return reply.code(404).send({ error: 'No matching video found for this anime title' });
+      }
       if (lang === 'es') {
         return await animeFlvProvider.getEpisodeStreams(episodeId);
       }

@@ -1,0 +1,13 @@
+# Reemplaza api.tudominio.com por tu dominio real apuntando al VPS
+{$DOMAIN:localhost} {
+    encode gzip zstd
+
+    # API Central (BFF) + Proxy HLS
+    handle /api/* {
+        reverse_proxy backend:4000
+    }
+
+    handle /health {
+        reverse_proxy backend:4000
+    }
+}

@@ -38,6 +38,13 @@ export const api = {
     );
   },
 
+  getByGenre(genre: string, lang: ProviderLang, page = 1) {
+    const params = new URLSearchParams({ lang, page: String(page) });
+    return request<{ results: AnimeSummary[]; hasNextPage: boolean }>(
+      `/catalog/genre/${encodeURIComponent(genre)}?${params.toString()}`
+    );
+  },
+
   getDetail(id: string, lang: ProviderLang) {
     return request<AnimeDetail>(`/catalog/anime/${encodeURIComponent(id)}?lang=${lang}`);
   },
