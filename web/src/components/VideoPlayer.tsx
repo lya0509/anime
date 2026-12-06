@@ -71,10 +71,9 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
         <iframe
           key={src}
           src={src}
-          title="Echado Anime Player"
+          title="Echado Player"
           allowFullScreen
           referrerPolicy="no-referrer"
-          sandbox="allow-scripts allow-same-origin allow-presentation"
           allow="autoplay; fullscreen *; encrypted-media; picture-in-picture"
           style={{ width: '100%', height: '100%', border: 'none' }}
         />
