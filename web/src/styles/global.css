@@ -691,6 +691,59 @@ body {
   background: var(--accent);
 }
 
+.intro-tv-container {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.intro-logo-inside-tv {
+  position: absolute;
+  top: 38%;
+  left: 50%;
+  transform: translate(-50%, -50%) scale(0.35);
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  opacity: 0;
+  animation: emergeFromTv 1.6s cubic-bezier(0.16, 1, 0.3, 1) 1.5s forwards;
+}
+
+@keyframes emergeFromTv {
+  0% { opacity: 0; transform: translate(-50%, -50%) scale(0.3); filter: blur(6px); }
+  55% { opacity: 1; transform: translate(-50%, -50%) scale(1.08); filter: blur(0); }
+  100% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+}
+
+.cw-actions {
+  display: flex;
+  gap: 0.4rem;
+  margin-top: 0.55rem;
+}
+
+.cw-action-btn {
+  flex: 1;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+  border-radius: 6px;
+  padding: 0.3rem 0.4rem;
+  font-size: 0.72rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.cw-action-btn:hover {
+  border-color: var(--accent);
+  color: var(--text);
+}
+
+.cw-remove:hover {
+  border-color: #ef4444;
+  color: #f87171;
+}
+
 @keyframes handPress {
   0% { transform: translateY(18px); opacity: 0; }
   40% { transform: translateY(0); opacity: 1; }

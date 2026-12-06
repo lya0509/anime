@@ -240,6 +240,7 @@ function EchadoApp() {
     setSelectedAnime(null);
     setSearchResults(null);
     setShowFavoritesView(false);
+    setShowCategoriesView(false);
     setShowScheduleView(true);
     if (scheduleDays.length === 0) {
       setLoading(true);
@@ -318,6 +319,14 @@ function EchadoApp() {
         updatedAt: new Date().toISOString(),
       };
       const next = [entry, ...prev.filter((item) => item.id !== anime.id)].slice(0, 50);
+      localStorage.setItem('echado_history_v1', JSON.stringify(next));
+      return next;
+    });
+  };
+
+  const removeFromHistory = (animeId: string) => {
+    setWatchHistory((prev) => {
+      const next = prev.filter((item) => item.id !== animeId);
       localStorage.setItem('echado_history_v1', JSON.stringify(next));
       return next;
     });
@@ -502,6 +511,7 @@ function EchadoApp() {
               setSelectedAnime(null);
               setSearchResults(null);
               setShowScheduleView(false);
+              setShowCategoriesView(false);
               setShowFavoritesView((v) => !v);
             }}
           >
@@ -1190,6 +1200,30 @@ function EchadoApp() {
                               Ep. {item.lastEpisodeNumber} / {item.totalEpisodes}
                             </span>
                             <span>{pct}%</span>
+                          </div>
+                          <div className="cw-actions">
+                            <button
+                              type="button"
+                              className="cw-action-btn"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                toggleFavorite(item);
+                              }}
+                              title="Añadir a Mi Lista"
+                            >
+                              {isFavorite(item.id) ? '♥ En Lista' : '+ Favorito'}
+                            </button>
+                            <button
+                              type="button"
+                              className="cw-action-btn cw-remove"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                removeFromHistory(item.id);
+                              }}
+                              title="Eliminar de Continuar viendo"
+                            >
+                              ✕ Quitar
+                            </button>
                           </div>
                         </div>
                       </article>
