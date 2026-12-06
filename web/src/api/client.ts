@@ -44,6 +44,16 @@ export interface WeeklyScheduleDay {
   items: Array<AnimeSummary & { episode: number; airingAt: number }>;
 }
 
+export interface MovieItem {
+  id: string;
+  title: string;
+  poster: string;
+  url: string;
+  type: string;
+  year?: string | null;
+  provider?: string;
+}
+
 export const api = {
   getTrending(lang: ProviderLang) {
     return request<{ spotlight: AnimeSummary[]; trending: AnimeSummary[] }>(
@@ -126,5 +136,19 @@ export const api = {
 
   getDownloadFileUrl(jobId: string) {
     return `${API_BASE}/downloads/${encodeURIComponent(jobId)}/file`;
+  },
+
+  getMoviesCatalog(page = 1) {
+    return request<{ items: MovieItem[] }>(`/movies/catalog?page=${page}`);
+  },
+
+  searchMovies(q: string) {
+    return request<{ results: MovieItem[] }>(`/movies/search?q=${encodeURIComponent(q)}`);
+  },
+
+  getMovieServers(url: string) {
+    return request<{ sources: Array<{ url: string; quality: string; isM3U8: boolean }> }>(
+      `/movies/servers?url=${encodeURIComponent(url)}`
+    );
   },
 };

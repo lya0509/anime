@@ -6,6 +6,7 @@ import {
   ChevronRight,
   Clock,
   Download,
+  Film,
   Grid,
   Heart,
   Music,
@@ -22,7 +23,12 @@ import type {
   EpisodeStreams,
   ProviderLang,
 } from '../../packages/shared/src/anime.ts';
-import { api, type EnrichedAnimeDetail, type WeeklyScheduleDay } from './api/client.ts';
+import {
+  api,
+  type EnrichedAnimeDetail,
+  type MovieItem,
+  type WeeklyScheduleDay,
+} from './api/client.ts';
 import { ThemeProvider, useThemePrefs } from './context/ThemeContext.tsx';
 import { ThemeStudio } from './components/ThemeStudio.tsx';
 import { VideoPlayer } from './components/VideoPlayer.tsx';
@@ -96,6 +102,12 @@ function EchadoApp() {
   const [myListTab, setMyListTab] = useState<'favorites' | 'continue' | 'completed'>('favorites');
   const [showScheduleView, setShowScheduleView] = useState(false);
   const [showCategoriesView, setShowCategoriesView] = useState(false);
+  const [showMoviesView, setShowMoviesView] = useState(false);
+  const [moviesList, setMoviesList] = useState<MovieItem[]>([]);
+  const [movieQuery, setMovieQuery] = useState('');
+  const [activeMovie, setActiveMovie] = useState<MovieItem | null>(null);
+  const [movieSources, setMovieSources] = useState<Array<{ url: string; quality: string; isM3U8: boolean }>>([]);
+  const [movieSourceIdx, setMovieSourceIdx] = useState(0);
   const [randomGenres, setRandomGenres] = useState<string[]>([]);
   const [randomMatch, setRandomMatch] = useState<'all' | 'any'>('all');
   const [randomPick, setRandomPick] = useState<AnimeSummary | null>(null);
@@ -204,9 +216,57 @@ function EchadoApp() {
     setShowFavoritesView(false);
     setShowScheduleView(false);
     setShowCategoriesView(false);
+    setShowMoviesView(false);
+    setActiveMovie(null);
     setActiveCategory('ALL');
     setSearchQuery('');
     setStreamError(null);
+  };
+
+  const openMovies = async () => {
+    setSelectedAnime(null);
+    setSearchResults(null);
+    setShowFavoritesView(false);
+    setShowScheduleView(false);
+    setShowCategoriesView(false);
+    setShowMoviesView(true);
+    setActiveMovie(null);
+    if (moviesList.length === 0) {
+      setLoading(true);
+      try {
+        const data = await api.getMoviesCatalog(1);
+        setMoviesList(data.items);
+      } catch {
+        setMoviesList([]);
+      } finally {
+        setLoading(false);
+      }
+    }
+  };
+
+  const handleMovieSearch = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!movieQuery.trim()) return;
+    setLoading(true);
+    setActiveMovie(null);
+    try {
+      const data = await api.searchMovies(movieQuery.trim());
+      setMoviesList(data.results);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const openMoviePlayer = async (movie: MovieItem) => {
+    setActiveMovie(movie);
+    setMovieSources([]);
+    setMovieSourceIdx(0);
+    try {
+      const data = await api.getMovieServers(movie.url);
+      setMovieSources(data.sources);
+    } catch {
+      setMovieSources([]);
+    }
   };
 
   const openCategoriesHub = () => {
@@ -524,6 +584,13 @@ function EchadoApp() {
           )}
 
           <button
+            className={showMoviesView ? 'btn-primary' : 'btn-secondary'}
+            onClick={openMovies}
+          >
+            <Film size={16} /> Películas
+          </button>
+
+          <button
             className={showCategoriesView ? 'btn-primary' : 'btn-secondary'}
             onClick={openCategoriesHub}
           >
@@ -656,7 +723,92 @@ function EchadoApp() {
                       </div>
                     )}
                   </>
-                ) : showCategoriesView ? (
+                ) : showMoviesView ? (
+          <div>
+            <div className="top-action-bar">
+              <button
+                className="btn-secondary"
+                onClick={() => (activeMovie ? setActiveMovie(null) : goHome())}
+              >
+                <ArrowLeft size={16} /> {activeMovie ? 'Volver a Películas' : 'Volver al inicio'}
+              </button>
+              <form className="search-form" onSubmit={handleMovieSearch}>
+                <Search size={16} color="var(--text-muted)" />
+                <input
+                  value={movieQuery}
+                  onChange={(e) => setMovieQuery(e.target.value)}
+                  placeholder="Buscar película o serie..."
+                />
+                <button type="submit" className="search-submit-btn">
+                  Buscar
+                </button>
+              </form>
+            </div>
+
+            {activeMovie ? (
+              <div>
+                {movieSources[movieSourceIdx] ? (
+                  <>
+                    <VideoPlayer
+                      src={movieSources[movieSourceIdx].url}
+                      isM3U8={movieSources[movieSourceIdx].isM3U8}
+                    />
+                    {movieSources.length > 1 && (
+                      <div className="categories-bar" style={{ marginTop: '0.75rem' }}>
+                        <span className="categories-label">Servidores:</span>
+                        {movieSources.map((src, idx) => (
+                          <button
+                            key={`${src.quality}-${idx}`}
+                            className={`category-pill ${idx === movieSourceIdx ? 'active' : ''}`}
+                            onClick={() => setMovieSourceIdx(idx)}
+                          >
+                            {src.quality}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </>
+                ) : (
+                  <div className="video-wrapper video-placeholder">
+                    <div className="placeholder-overlay">
+                      <Play size={42} color="var(--accent)" />
+                      <p>Cargando servidores de video desde PeliApi...</p>
+                    </div>
+                  </div>
+                )}
+                <h2 style={{ marginTop: '1rem' }}>
+                  {activeMovie.title} {activeMovie.year ? `(${activeMovie.year})` : ''}
+                </h2>
+              </div>
+            ) : (
+              <>
+                <h2 className="section-title">Películas y Series (PeliApi)</h2>
+                {loading ? (
+                  <SkeletonGrid />
+                ) : (
+                  <div className="anime-grid">
+                    {moviesList.map((movie) => (
+                      <article
+                        key={movie.id}
+                        className="anime-card"
+                        onClick={() => openMoviePlayer(movie)}
+                      >
+                        <img src={movie.poster} alt={movie.title} loading="lazy" />
+                        <div className="anime-card-body">
+                          <div className="anime-card-title">{movie.title}</div>
+                          <div className="anime-card-meta">
+                            <span>{movie.type}</span>
+                            <span>{movie.year ?? movie.provider}</span>
+                          </div>
+                        </div>
+                      </article>
+                    ))}
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+        ) : showCategoriesView ? (
           <div>
             <div className="top-action-bar">
               <button className="btn-secondary" onClick={goHome}>
@@ -940,6 +1092,91 @@ function EchadoApp() {
                 ))}
               </aside>
             </div>
+          </div>
+        ) : showMoviesView ? (
+          <div>
+            <div className="top-action-bar">
+              <button
+                className="btn-secondary"
+                onClick={() => (activeMovie ? setActiveMovie(null) : goHome())}
+              >
+                <ArrowLeft size={16} /> {activeMovie ? 'Volver a Películas' : 'Volver al inicio'}
+              </button>
+              <form className="search-form" onSubmit={handleMovieSearch}>
+                <Search size={16} color="var(--text-muted)" />
+                <input
+                  value={movieQuery}
+                  onChange={(e) => setMovieQuery(e.target.value)}
+                  placeholder="Buscar película o serie..."
+                />
+                <button type="submit" className="search-submit-btn">
+                  Buscar
+                </button>
+              </form>
+            </div>
+
+            {activeMovie ? (
+              <div>
+                {movieSources[movieSourceIdx] ? (
+                  <>
+                    <VideoPlayer
+                      src={movieSources[movieSourceIdx].url}
+                      isM3U8={movieSources[movieSourceIdx].isM3U8}
+                    />
+                    {movieSources.length > 1 && (
+                      <div className="categories-bar" style={{ marginTop: '0.75rem' }}>
+                        <span className="categories-label">Servidores:</span>
+                        {movieSources.map((src, idx) => (
+                          <button
+                            key={`${src.quality}-${idx}`}
+                            className={`category-pill ${idx === movieSourceIdx ? 'active' : ''}`}
+                            onClick={() => setMovieSourceIdx(idx)}
+                          >
+                            {src.quality}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </>
+                ) : (
+                  <div className="video-wrapper video-placeholder">
+                    <div className="placeholder-overlay">
+                      <Play size={42} color="var(--accent)" />
+                      <p>Cargando servidores de video desde PeliApi...</p>
+                    </div>
+                  </div>
+                )}
+                <h2 style={{ marginTop: '1rem' }}>
+                  {activeMovie.title} {activeMovie.year ? `(${activeMovie.year})` : ''}
+                </h2>
+              </div>
+            ) : (
+              <>
+                <h2 className="section-title">Películas y Series (PeliApi)</h2>
+                {loading ? (
+                  <SkeletonGrid />
+                ) : (
+                  <div className="anime-grid">
+                    {moviesList.map((movie) => (
+                      <article
+                        key={movie.id}
+                        className="anime-card"
+                        onClick={() => openMoviePlayer(movie)}
+                      >
+                        <img src={movie.poster} alt={movie.title} loading="lazy" />
+                        <div className="anime-card-body">
+                          <div className="anime-card-title">{movie.title}</div>
+                          <div className="anime-card-meta">
+                            <span>{movie.type}</span>
+                            <span>{movie.year ?? movie.provider}</span>
+                          </div>
+                        </div>
+                      </article>
+                    ))}
+                  </div>
+                )}
+              </>
+            )}
           </div>
         ) : showCategoriesView ? (
           <div>
@@ -1313,7 +1550,92 @@ function EchadoApp() {
               <SkeletonGrid />
             ) : displayList.length === 0 ? (
               <p style={{ color: 'var(--text-muted)' }}>No se encontraron resultados.</p>
-            ) : showCategoriesView ? (
+            ) : showMoviesView ? (
+          <div>
+            <div className="top-action-bar">
+              <button
+                className="btn-secondary"
+                onClick={() => (activeMovie ? setActiveMovie(null) : goHome())}
+              >
+                <ArrowLeft size={16} /> {activeMovie ? 'Volver a Películas' : 'Volver al inicio'}
+              </button>
+              <form className="search-form" onSubmit={handleMovieSearch}>
+                <Search size={16} color="var(--text-muted)" />
+                <input
+                  value={movieQuery}
+                  onChange={(e) => setMovieQuery(e.target.value)}
+                  placeholder="Buscar película o serie..."
+                />
+                <button type="submit" className="search-submit-btn">
+                  Buscar
+                </button>
+              </form>
+            </div>
+
+            {activeMovie ? (
+              <div>
+                {movieSources[movieSourceIdx] ? (
+                  <>
+                    <VideoPlayer
+                      src={movieSources[movieSourceIdx].url}
+                      isM3U8={movieSources[movieSourceIdx].isM3U8}
+                    />
+                    {movieSources.length > 1 && (
+                      <div className="categories-bar" style={{ marginTop: '0.75rem' }}>
+                        <span className="categories-label">Servidores:</span>
+                        {movieSources.map((src, idx) => (
+                          <button
+                            key={`${src.quality}-${idx}`}
+                            className={`category-pill ${idx === movieSourceIdx ? 'active' : ''}`}
+                            onClick={() => setMovieSourceIdx(idx)}
+                          >
+                            {src.quality}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </>
+                ) : (
+                  <div className="video-wrapper video-placeholder">
+                    <div className="placeholder-overlay">
+                      <Play size={42} color="var(--accent)" />
+                      <p>Cargando servidores de video desde PeliApi...</p>
+                    </div>
+                  </div>
+                )}
+                <h2 style={{ marginTop: '1rem' }}>
+                  {activeMovie.title} {activeMovie.year ? `(${activeMovie.year})` : ''}
+                </h2>
+              </div>
+            ) : (
+              <>
+                <h2 className="section-title">Películas y Series (PeliApi)</h2>
+                {loading ? (
+                  <SkeletonGrid />
+                ) : (
+                  <div className="anime-grid">
+                    {moviesList.map((movie) => (
+                      <article
+                        key={movie.id}
+                        className="anime-card"
+                        onClick={() => openMoviePlayer(movie)}
+                      >
+                        <img src={movie.poster} alt={movie.title} loading="lazy" />
+                        <div className="anime-card-body">
+                          <div className="anime-card-title">{movie.title}</div>
+                          <div className="anime-card-meta">
+                            <span>{movie.type}</span>
+                            <span>{movie.year ?? movie.provider}</span>
+                          </div>
+                        </div>
+                      </article>
+                    ))}
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+        ) : showCategoriesView ? (
           <div>
             <div className="top-action-bar">
               <button className="btn-secondary" onClick={goHome}>

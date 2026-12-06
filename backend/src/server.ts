@@ -5,6 +5,7 @@ import { registerCatalogRoutes } from './routes/catalog.ts';
 import { registerProxyRoutes } from './routes/proxy.ts';
 import { registerUserRoutes } from './routes/user.ts';
 import { registerDownloadRoutes } from './routes/downloads.ts';
+import { registerMovieRoutes } from './routes/movies.ts';
 
 export async function buildServer() {
   const app = Fastify({ logger: true });
@@ -24,6 +25,7 @@ export async function buildServer() {
   await registerProxyRoutes(app);
   await registerUserRoutes(app);
   await registerDownloadRoutes(app);
+  await registerMovieRoutes(app);
 
   return app;
 }
