@@ -105,6 +105,16 @@ function EchadoApp() {
   const [showCategoriesView, setShowCategoriesView] = useState(false);
   const [showMoviesView, setShowMoviesView] = useState(false);
   const [moviesList, setMoviesList] = useState<MovieItem[]>([]);
+  const [moviesFavorites, setMoviesFavorites] = useState<MovieItem[]>(() => {
+    try {
+      const saved = localStorage.getItem('echado_movies_favorites_v1');
+      return saved ? (JSON.parse(saved) as MovieItem[]) : [];
+    } catch {
+      return [];
+    }
+  });
+  const [moviesSubView, setMoviesSubView] = useState<'home' | 'categories' | 'favorites'>('home');
+  const [movieCategoryFilter, setMovieCategoryFilter] = useState<string>('ALL');
   const [movieQuery, setMovieQuery] = useState('');
   const [activeMovie, setActiveMovie] = useState<MovieItem | null>(null);
   const [movieSources, setMovieSources] = useState<Array<{ url: string; quality: string; isM3U8: boolean }>>([]);
@@ -224,6 +234,17 @@ function EchadoApp() {
     setStreamError(null);
   };
 
+  const toggleMovieFavorite = (movie: MovieItem) => {
+    setMoviesFavorites((prev) => {
+      const exists = prev.some((m) => m.id === movie.id);
+      const next = exists ? prev.filter((m) => m.id !== movie.id) : [movie, ...prev];
+      localStorage.setItem('echado_movies_favorites_v1', JSON.stringify(next));
+      return next;
+    });
+  };
+
+  const isMovieFavorite = (id: string) => moviesFavorites.some((m) => m.id === id);
+
   const openMovies = async () => {
     setSelectedAnime(null);
     setSearchResults(null);
@@ -235,6 +256,8 @@ function EchadoApp() {
       setShowIntro(true);
     }
     setShowMoviesView(true);
+    setMoviesSubView('home');
+    setMovieCategoryFilter('ALL');
     setActiveMovie(null);
     if (moviesList.length === 0) {
       setLoading(true);
@@ -247,6 +270,14 @@ function EchadoApp() {
         setLoading(false);
       }
     }
+  };
+
+  const switchToAnime = () => {
+    if (showMoviesView) {
+      setIntroMode('ANIME');
+      setShowIntro(true);
+    }
+    goHome();
   };
 
   const handleMovieSearch = async (e: React.FormEvent) => {
@@ -546,10 +577,12 @@ function EchadoApp() {
           className="brand-pill"
           onClick={() => {
             if (showMoviesView) {
-              setIntroMode('ANIME');
-              setShowIntro(true);
+              setActiveMovie(null);
+              setMoviesSubView('home');
+              setMovieCategoryFilter('ALL');
+            } else {
+              goHome();
             }
-            goHome();
           }}
         >
           <span className="brand-badge">ECHADO</span>
@@ -602,38 +635,63 @@ function EchadoApp() {
             </button>
           )}
 
-          <button
-            className={showMoviesView ? 'btn-primary' : 'btn-secondary'}
-            onClick={openMovies}
-          >
-            <Film size={16} /> Películas
-          </button>
+          {showMoviesView ? (
+            <button className="btn-secondary" onClick={switchToAnime}>
+              <Play size={16} color="var(--accent)" /> Anime
+            </button>
+          ) : (
+            <button className="btn-secondary" onClick={openMovies}>
+              <Film size={16} color="var(--accent)" /> Películas
+            </button>
+          )}
 
           <button
-            className={showCategoriesView ? 'btn-primary' : 'btn-secondary'}
-            onClick={openCategoriesHub}
+            className={
+              (showMoviesView ? moviesSubView === 'categories' : showCategoriesView)
+                ? 'btn-primary'
+                : 'btn-secondary'
+            }
+            onClick={() => {
+              if (showMoviesView) {
+                setActiveMovie(null);
+                setMoviesSubView('categories');
+              } else {
+                openCategoriesHub();
+              }
+            }}
           >
             <Grid size={16} /> Categorías
           </button>
 
-          <button
-            className={showScheduleView ? 'btn-primary' : 'btn-secondary'}
-            onClick={openSchedule}
-          >
-            <Calendar size={16} /> Semanal
-          </button>
+          {!showMoviesView && (
+            <button
+              className={showScheduleView ? 'btn-primary' : 'btn-secondary'}
+              onClick={openSchedule}
+            >
+              <Calendar size={16} /> Semanal
+            </button>
+          )}
 
           <button
-            className={showFavoritesView ? 'btn-primary' : 'btn-secondary'}
+            className={
+              (showMoviesView ? moviesSubView === 'favorites' : showFavoritesView)
+                ? 'btn-primary'
+                : 'btn-secondary'
+            }
             onClick={() => {
-              setSelectedAnime(null);
-              setSearchResults(null);
-              setShowScheduleView(false);
-              setShowCategoriesView(false);
-              setShowFavoritesView((v) => !v);
+              if (showMoviesView) {
+                setActiveMovie(null);
+                setMoviesSubView((prev) => (prev === 'favorites' ? 'home' : 'favorites'));
+              } else {
+                setSelectedAnime(null);
+                setSearchResults(null);
+                setShowScheduleView(false);
+                setShowCategoriesView(false);
+                setShowFavoritesView((v) => !v);
+              }
             }}
           >
-            <Heart size={16} /> Mi Lista ({favorites.length})
+            <Heart size={16} /> Mi Lista ({showMoviesView ? moviesFavorites.length : favorites.length})
           </button>
 
           <button className="btn-secondary" onClick={() => setStudioOpen(true)}>
@@ -744,28 +802,20 @@ function EchadoApp() {
                   </>
                 ) : showMoviesView ? (
           <div>
-            <div className="top-action-bar">
-              <button
-                className="btn-secondary"
-                onClick={() => (activeMovie ? setActiveMovie(null) : goHome())}
-              >
-                <ArrowLeft size={16} /> {activeMovie ? 'Volver a Películas' : 'Volver al inicio'}
-              </button>
-              <form className="search-form" onSubmit={handleMovieSearch}>
-                <Search size={16} color="var(--text-muted)" />
-                <input
-                  value={movieQuery}
-                  onChange={(e) => setMovieQuery(e.target.value)}
-                  placeholder="Buscar película o serie..."
-                />
-                <button type="submit" className="search-submit-btn">
-                  Buscar
-                </button>
-              </form>
-            </div>
-
             {activeMovie ? (
               <div>
+                <div className="top-action-bar">
+                  <button className="btn-secondary" onClick={() => setActiveMovie(null)}>
+                    <ArrowLeft size={16} /> Volver a Echado Películas
+                  </button>
+                  <button
+                    className={isMovieFavorite(activeMovie.id) ? 'btn-primary' : 'btn-secondary'}
+                    onClick={() => toggleMovieFavorite(activeMovie)}
+                  >
+                    <Heart size={16} /> {isMovieFavorite(activeMovie.id) ? 'En Mi Lista' : '+ Mi Lista'}
+                  </button>
+                </div>
+
                 {movieSources[movieSourceIdx] ? (
                   <>
                     <VideoPlayer
@@ -789,6 +839,7 @@ function EchadoApp() {
                   </>
                 ) : (
                   <div className="video-wrapper video-placeholder">
+                    <img src={activeMovie.poster} alt={activeMovie.title} className="placeholder-bg" />
                     <div className="placeholder-overlay">
                       <Play size={42} color="var(--accent)" />
                       <p>Cargando servidores de video desde PeliApi...</p>
@@ -801,12 +852,82 @@ function EchadoApp() {
               </div>
             ) : (
               <>
-                <h2 className="section-title">Películas y Series (PeliApi)</h2>
+                {moviesSubView === 'home' && moviesList[0] && (
+                  <section
+                    className="hero-banner"
+                    style={{ backgroundImage: `url(${moviesList[0].poster})` }}
+                  >
+                    <div className="hero-overlay" />
+                    <div className="hero-content">
+                      <span className="hero-badge">Echado Películas · Estreno Destacado</span>
+                      <h1>{moviesList[0].title}</h1>
+                      <div className="hero-actions">
+                        <button className="btn-primary" onClick={() => openMoviePlayer(moviesList[0])}>
+                          <Play size={18} /> Ver ahora
+                        </button>
+                        <button
+                          className="btn-secondary"
+                          onClick={() => toggleMovieFavorite(moviesList[0])}
+                        >
+                          <Heart size={16} />{' '}
+                          {isMovieFavorite(moviesList[0].id) ? 'En Mi Lista' : '+ Mi Lista'}
+                        </button>
+                      </div>
+                    </div>
+                  </section>
+                )}
+
+                <div className="top-action-bar">
+                  <h2 className="section-title" style={{ marginBottom: 0 }}>
+                    {moviesSubView === 'favorites'
+                      ? `Mi Lista de Películas (${moviesFavorites.length})`
+                      : moviesSubView === 'categories'
+                        ? 'Categorías de Películas y Series'
+                        : 'Películas y Series Destacadas'}
+                  </h2>
+                  <form className="search-form" onSubmit={handleMovieSearch}>
+                    <Search size={16} color="var(--text-muted)" />
+                    <input
+                      value={movieQuery}
+                      onChange={(e) => setMovieQuery(e.target.value)}
+                      placeholder="Buscar película o serie..."
+                    />
+                    <button type="submit" className="search-submit-btn">
+                      Buscar
+                    </button>
+                  </form>
+                </div>
+
+                {moviesSubView === 'categories' && (
+                  <div className="categories-bar">
+                    {[
+                      { id: 'ALL', label: 'Todos' },
+                      { id: 'movie', label: 'Películas' },
+                      { id: 'series', label: 'Series' },
+                    ].map((cat) => (
+                      <button
+                        key={cat.id}
+                        className={`category-pill ${movieCategoryFilter === cat.id ? 'active' : ''}`}
+                        onClick={() => setMovieCategoryFilter(cat.id)}
+                      >
+                        {cat.label}
+                      </button>
+                    ))}
+                  </div>
+                )}
+
                 {loading ? (
                   <SkeletonGrid />
                 ) : (
                   <div className="anime-grid">
-                    {moviesList.map((movie) => (
+                    {(moviesSubView === 'favorites'
+                      ? moviesFavorites
+                      : movieCategoryFilter === 'ALL'
+                        ? moviesList
+                        : moviesList.filter((m) =>
+                            m.type.toLowerCase().includes(movieCategoryFilter)
+                          )
+                    ).map((movie) => (
                       <article
                         key={movie.id}
                         className="anime-card"
@@ -1114,28 +1235,20 @@ function EchadoApp() {
           </div>
         ) : showMoviesView ? (
           <div>
-            <div className="top-action-bar">
-              <button
-                className="btn-secondary"
-                onClick={() => (activeMovie ? setActiveMovie(null) : goHome())}
-              >
-                <ArrowLeft size={16} /> {activeMovie ? 'Volver a Películas' : 'Volver al inicio'}
-              </button>
-              <form className="search-form" onSubmit={handleMovieSearch}>
-                <Search size={16} color="var(--text-muted)" />
-                <input
-                  value={movieQuery}
-                  onChange={(e) => setMovieQuery(e.target.value)}
-                  placeholder="Buscar película o serie..."
-                />
-                <button type="submit" className="search-submit-btn">
-                  Buscar
-                </button>
-              </form>
-            </div>
-
             {activeMovie ? (
               <div>
+                <div className="top-action-bar">
+                  <button className="btn-secondary" onClick={() => setActiveMovie(null)}>
+                    <ArrowLeft size={16} /> Volver a Echado Películas
+                  </button>
+                  <button
+                    className={isMovieFavorite(activeMovie.id) ? 'btn-primary' : 'btn-secondary'}
+                    onClick={() => toggleMovieFavorite(activeMovie)}
+                  >
+                    <Heart size={16} /> {isMovieFavorite(activeMovie.id) ? 'En Mi Lista' : '+ Mi Lista'}
+                  </button>
+                </div>
+
                 {movieSources[movieSourceIdx] ? (
                   <>
                     <VideoPlayer
@@ -1159,6 +1272,7 @@ function EchadoApp() {
                   </>
                 ) : (
                   <div className="video-wrapper video-placeholder">
+                    <img src={activeMovie.poster} alt={activeMovie.title} className="placeholder-bg" />
                     <div className="placeholder-overlay">
                       <Play size={42} color="var(--accent)" />
                       <p>Cargando servidores de video desde PeliApi...</p>
@@ -1171,12 +1285,82 @@ function EchadoApp() {
               </div>
             ) : (
               <>
-                <h2 className="section-title">Películas y Series (PeliApi)</h2>
+                {moviesSubView === 'home' && moviesList[0] && (
+                  <section
+                    className="hero-banner"
+                    style={{ backgroundImage: `url(${moviesList[0].poster})` }}
+                  >
+                    <div className="hero-overlay" />
+                    <div className="hero-content">
+                      <span className="hero-badge">Echado Películas · Estreno Destacado</span>
+                      <h1>{moviesList[0].title}</h1>
+                      <div className="hero-actions">
+                        <button className="btn-primary" onClick={() => openMoviePlayer(moviesList[0])}>
+                          <Play size={18} /> Ver ahora
+                        </button>
+                        <button
+                          className="btn-secondary"
+                          onClick={() => toggleMovieFavorite(moviesList[0])}
+                        >
+                          <Heart size={16} />{' '}
+                          {isMovieFavorite(moviesList[0].id) ? 'En Mi Lista' : '+ Mi Lista'}
+                        </button>
+                      </div>
+                    </div>
+                  </section>
+                )}
+
+                <div className="top-action-bar">
+                  <h2 className="section-title" style={{ marginBottom: 0 }}>
+                    {moviesSubView === 'favorites'
+                      ? `Mi Lista de Películas (${moviesFavorites.length})`
+                      : moviesSubView === 'categories'
+                        ? 'Categorías de Películas y Series'
+                        : 'Películas y Series Destacadas'}
+                  </h2>
+                  <form className="search-form" onSubmit={handleMovieSearch}>
+                    <Search size={16} color="var(--text-muted)" />
+                    <input
+                      value={movieQuery}
+                      onChange={(e) => setMovieQuery(e.target.value)}
+                      placeholder="Buscar película o serie..."
+                    />
+                    <button type="submit" className="search-submit-btn">
+                      Buscar
+                    </button>
+                  </form>
+                </div>
+
+                {moviesSubView === 'categories' && (
+                  <div className="categories-bar">
+                    {[
+                      { id: 'ALL', label: 'Todos' },
+                      { id: 'movie', label: 'Películas' },
+                      { id: 'series', label: 'Series' },
+                    ].map((cat) => (
+                      <button
+                        key={cat.id}
+                        className={`category-pill ${movieCategoryFilter === cat.id ? 'active' : ''}`}
+                        onClick={() => setMovieCategoryFilter(cat.id)}
+                      >
+                        {cat.label}
+                      </button>
+                    ))}
+                  </div>
+                )}
+
                 {loading ? (
                   <SkeletonGrid />
                 ) : (
                   <div className="anime-grid">
-                    {moviesList.map((movie) => (
+                    {(moviesSubView === 'favorites'
+                      ? moviesFavorites
+                      : movieCategoryFilter === 'ALL'
+                        ? moviesList
+                        : moviesList.filter((m) =>
+                            m.type.toLowerCase().includes(movieCategoryFilter)
+                          )
+                    ).map((movie) => (
                       <article
                         key={movie.id}
                         className="anime-card"
@@ -1571,28 +1755,20 @@ function EchadoApp() {
               <p style={{ color: 'var(--text-muted)' }}>No se encontraron resultados.</p>
             ) : showMoviesView ? (
           <div>
-            <div className="top-action-bar">
-              <button
-                className="btn-secondary"
-                onClick={() => (activeMovie ? setActiveMovie(null) : goHome())}
-              >
-                <ArrowLeft size={16} /> {activeMovie ? 'Volver a Películas' : 'Volver al inicio'}
-              </button>
-              <form className="search-form" onSubmit={handleMovieSearch}>
-                <Search size={16} color="var(--text-muted)" />
-                <input
-                  value={movieQuery}
-                  onChange={(e) => setMovieQuery(e.target.value)}
-                  placeholder="Buscar película o serie..."
-                />
-                <button type="submit" className="search-submit-btn">
-                  Buscar
-                </button>
-              </form>
-            </div>
-
             {activeMovie ? (
               <div>
+                <div className="top-action-bar">
+                  <button className="btn-secondary" onClick={() => setActiveMovie(null)}>
+                    <ArrowLeft size={16} /> Volver a Echado Películas
+                  </button>
+                  <button
+                    className={isMovieFavorite(activeMovie.id) ? 'btn-primary' : 'btn-secondary'}
+                    onClick={() => toggleMovieFavorite(activeMovie)}
+                  >
+                    <Heart size={16} /> {isMovieFavorite(activeMovie.id) ? 'En Mi Lista' : '+ Mi Lista'}
+                  </button>
+                </div>
+
                 {movieSources[movieSourceIdx] ? (
                   <>
                     <VideoPlayer
@@ -1616,6 +1792,7 @@ function EchadoApp() {
                   </>
                 ) : (
                   <div className="video-wrapper video-placeholder">
+                    <img src={activeMovie.poster} alt={activeMovie.title} className="placeholder-bg" />
                     <div className="placeholder-overlay">
                       <Play size={42} color="var(--accent)" />
                       <p>Cargando servidores de video desde PeliApi...</p>
@@ -1628,12 +1805,82 @@ function EchadoApp() {
               </div>
             ) : (
               <>
-                <h2 className="section-title">Películas y Series (PeliApi)</h2>
+                {moviesSubView === 'home' && moviesList[0] && (
+                  <section
+                    className="hero-banner"
+                    style={{ backgroundImage: `url(${moviesList[0].poster})` }}
+                  >
+                    <div className="hero-overlay" />
+                    <div className="hero-content">
+                      <span className="hero-badge">Echado Películas · Estreno Destacado</span>
+                      <h1>{moviesList[0].title}</h1>
+                      <div className="hero-actions">
+                        <button className="btn-primary" onClick={() => openMoviePlayer(moviesList[0])}>
+                          <Play size={18} /> Ver ahora
+                        </button>
+                        <button
+                          className="btn-secondary"
+                          onClick={() => toggleMovieFavorite(moviesList[0])}
+                        >
+                          <Heart size={16} />{' '}
+                          {isMovieFavorite(moviesList[0].id) ? 'En Mi Lista' : '+ Mi Lista'}
+                        </button>
+                      </div>
+                    </div>
+                  </section>
+                )}
+
+                <div className="top-action-bar">
+                  <h2 className="section-title" style={{ marginBottom: 0 }}>
+                    {moviesSubView === 'favorites'
+                      ? `Mi Lista de Películas (${moviesFavorites.length})`
+                      : moviesSubView === 'categories'
+                        ? 'Categorías de Películas y Series'
+                        : 'Películas y Series Destacadas'}
+                  </h2>
+                  <form className="search-form" onSubmit={handleMovieSearch}>
+                    <Search size={16} color="var(--text-muted)" />
+                    <input
+                      value={movieQuery}
+                      onChange={(e) => setMovieQuery(e.target.value)}
+                      placeholder="Buscar película o serie..."
+                    />
+                    <button type="submit" className="search-submit-btn">
+                      Buscar
+                    </button>
+                  </form>
+                </div>
+
+                {moviesSubView === 'categories' && (
+                  <div className="categories-bar">
+                    {[
+                      { id: 'ALL', label: 'Todos' },
+                      { id: 'movie', label: 'Películas' },
+                      { id: 'series', label: 'Series' },
+                    ].map((cat) => (
+                      <button
+                        key={cat.id}
+                        className={`category-pill ${movieCategoryFilter === cat.id ? 'active' : ''}`}
+                        onClick={() => setMovieCategoryFilter(cat.id)}
+                      >
+                        {cat.label}
+                      </button>
+                    ))}
+                  </div>
+                )}
+
                 {loading ? (
                   <SkeletonGrid />
                 ) : (
                   <div className="anime-grid">
-                    {moviesList.map((movie) => (
+                    {(moviesSubView === 'favorites'
+                      ? moviesFavorites
+                      : movieCategoryFilter === 'ALL'
+                        ? moviesList
+                        : moviesList.filter((m) =>
+                            m.type.toLowerCase().includes(movieCategoryFilter)
+                          )
+                    ).map((movie) => (
                       <article
                         key={movie.id}
                         className="anime-card"
