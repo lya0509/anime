@@ -1,12 +1,18 @@
 import React, { useEffect, useState } from 'react';
 
 interface IntroSplashProps {
+  subtitle?: string;
+  tagline?: string;
   onFinish: () => void;
 }
 
 const LETTERS = ['E', 'C', 'H', 'A', 'D', 'O'];
 
-export const IntroSplash: React.FC<IntroSplashProps> = ({ onFinish }) => {
+export const IntroSplash: React.FC<IntroSplashProps> = ({
+  subtitle = 'ANIME',
+  tagline = 'Relájate en tu cama · Tu santuario de anime',
+  onFinish,
+}) => {
   const [fading, setFading] = useState(false);
 
   useEffect(() => {
@@ -44,7 +50,7 @@ export const IntroSplash: React.FC<IntroSplashProps> = ({ onFinish }) => {
                   </span>
                 ))}
               </div>
-              <div className="ae-pro-sub">ANIME</div>
+              <div className="ae-pro-sub">{subtitle}</div>
               <div className="ae-pro-underline" />
             </div>
           </div>
@@ -67,7 +73,7 @@ export const IntroSplash: React.FC<IntroSplashProps> = ({ onFinish }) => {
           </div>
         </div>
 
-        <p className="ae-pro-tagline">Relájate en tu cama · Tu santuario de anime</p>
+        <p className="ae-pro-tagline">{tagline}</p>
       </div>
     </div>
   );

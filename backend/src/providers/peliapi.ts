@@ -33,11 +33,19 @@ interface RawPeliItem {
   provider?: string;
 }
 
+function cleanTitle(raw: string): string {
+  return raw
+    .replace(/^VER\s+/i, '')
+    .replace(/\s+Online\s+Gratis\s+HD$/i, '')
+    .replace(/\s+Online\s+HD$/i, '')
+    .trim();
+}
+
 function mapMovie(item: RawPeliItem, idx: number): MovieItem {
   const url = item.url || item.slug || '';
   return {
     id: item.id || item.slug || `peli-${idx}`,
-    title: item.title || item.name || 'Sin título',
+    title: cleanTitle(item.title || item.name || 'Sin título'),
     poster: item.poster || item.image || '',
     url,
     type: item.type || 'Película',
@@ -48,22 +56,26 @@ function mapMovie(item: RawPeliItem, idx: number): MovieItem {
 
 export const peliApiProvider = {
   async getCatalog(page = 1): Promise<{ items: MovieItem[] }> {
-    const data = await fetchJson<{ data?: RawPeliItem[] | { results?: RawPeliItem[] }; results?: RawPeliItem[] }>(
-      `/api/v1/content/catalog?page=${page}`
-    );
+    const data = await fetchJson<{
+      data?: RawPeliItem[] | { items?: RawPeliItem[]; results?: RawPeliItem[] };
+      items?: RawPeliItem[];
+      results?: RawPeliItem[];
+    }>(`/api/v1/content/catalog?page=${page}`);
     const list = Array.isArray(data.data)
       ? data.data
-      : data.data?.results ?? data.results ?? [];
+      : data.data?.items ?? data.data?.results ?? data.items ?? data.results ?? [];
     return { items: list.map(mapMovie) };
   },
 
   async search(q: string): Promise<{ results: MovieItem[] }> {
-    const data = await fetchJson<{ data?: RawPeliItem[] | { results?: RawPeliItem[] }; results?: RawPeliItem[] }>(
-      `/api/v1/content/search?q=${encodeURIComponent(q)}`
-    );
+    const data = await fetchJson<{
+      data?: RawPeliItem[] | { items?: RawPeliItem[]; results?: RawPeliItem[] };
+      items?: RawPeliItem[];
+      results?: RawPeliItem[];
+    }>(`/api/v1/content/search?q=${encodeURIComponent(q)}`);
     const list = Array.isArray(data.data)
       ? data.data
-      : data.data?.results ?? data.results ?? [];
+      : data.data?.items ?? data.data?.results ?? data.items ?? data.results ?? [];
     return { results: list.map(mapMovie) };
   },
 

@@ -90,6 +90,7 @@ const CATEGORIES = [
 function EchadoApp() {
   const { prefs, updatePrefs, isBgmPlaying, toggleBgm } = useThemePrefs();
   const [showIntro, setShowIntro] = useState(true);
+  const [introMode, setIntroMode] = useState<'ANIME' | 'PELÍCULAS'>('ANIME');
   const [lang, setLang] = useState<ProviderLang>('es');
   const [studioOpen, setStudioOpen] = useState(false);
 
@@ -229,6 +230,10 @@ function EchadoApp() {
     setShowFavoritesView(false);
     setShowScheduleView(false);
     setShowCategoriesView(false);
+    if (!showMoviesView) {
+      setIntroMode('PELÍCULAS');
+      setShowIntro(true);
+    }
     setShowMoviesView(true);
     setActiveMovie(null);
     if (moviesList.length === 0) {
@@ -518,8 +523,13 @@ function EchadoApp() {
     <div className="app-shell">
       {showIntro && (
         <IntroSplash
+          subtitle={introMode}
+          tagline={
+            introMode === 'PELÍCULAS'
+              ? 'Relájate en tu cama · Tu cine personal'
+              : 'Relájate en tu cama · Tu santuario de anime'
+          }
           onFinish={() => {
-            sessionStorage.setItem('echado_intro_seen', '1');
             setShowIntro(false);
           }}
         />
@@ -532,9 +542,18 @@ function EchadoApp() {
       )}
 
       <header className="navbar">
-        <div className="brand-pill" onClick={goHome}>
+        <div
+          className="brand-pill"
+          onClick={() => {
+            if (showMoviesView) {
+              setIntroMode('ANIME');
+              setShowIntro(true);
+            }
+            goHome();
+          }}
+        >
           <span className="brand-badge">ECHADO</span>
-          <span className="brand-sub">ANIME</span>
+          <span className="brand-sub">{showMoviesView ? 'PELÍCULAS' : 'ANIME'}</span>
         </div>
 
         <div className="nav-right">
