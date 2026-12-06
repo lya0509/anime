@@ -27,6 +27,12 @@ import { ThemeStudio } from './components/ThemeStudio.tsx';
 import { VideoPlayer } from './components/VideoPlayer.tsx';
 import { IntroSplash } from './components/IntroSplash.tsx';
 
+interface WatchedEntry extends AnimeSummary {
+  lastEpisodeNumber: number;
+  totalEpisodes: number;
+  updatedAt: string;
+}
+
 function SkeletonGrid() {
   return (
     <div className="anime-grid">
@@ -86,6 +92,7 @@ function EchadoApp() {
   const [activeCategory, setActiveCategory] = useState<string>('ALL');
   const [categoryResults, setCategoryResults] = useState<AnimeSummary[] | null>(null);
   const [showFavoritesView, setShowFavoritesView] = useState(false);
+  const [myListTab, setMyListTab] = useState<'favorites' | 'continue' | 'completed'>('favorites');
   const [showScheduleView, setShowScheduleView] = useState(false);
   const [showCategoriesView, setShowCategoriesView] = useState(false);
   const [randomGenres, setRandomGenres] = useState<string[]>([]);
@@ -98,6 +105,14 @@ function EchadoApp() {
     try {
       const saved = localStorage.getItem('echado_favorites_v1');
       return saved ? (JSON.parse(saved) as AnimeSummary[]) : [];
+    } catch {
+      return [];
+    }
+  });
+  const [watchHistory, setWatchHistory] = useState<WatchedEntry[]>(() => {
+    try {
+      const saved = localStorage.getItem('echado_history_v1');
+      return saved ? (JSON.parse(saved) as WatchedEntry[]) : [];
     } catch {
       return [];
     }
@@ -271,7 +286,11 @@ function EchadoApp() {
         const epData = await api.getEpisodes(anime.id, lang);
         setEpisodes(epData.episodes);
         if (epData.episodes.length > 0) {
-          await playEpisode(epData.episodes[0]);
+          const saved = watchHistory.find((h) => h.id === anime.id);
+          const resumeEp =
+            (saved && epData.episodes.find((e) => e.number === saved.lastEpisodeNumber)) ||
+            epData.episodes[0];
+          await playEpisode(resumeEp, detail, epData.episodes.length);
         }
       } catch {
         setEpisodes([]);
@@ -283,12 +302,44 @@ function EchadoApp() {
     }
   };
 
-  const playEpisode = async (ep: Episode) => {
+  const recordWatchHistory = (anime: EnrichedAnimeDetail, epNumber: number, epCount: number) => {
+    setWatchHistory((prev) => {
+      const total = Math.max(epCount, anime.totalEpisodes ?? 0, epNumber);
+      const entry: WatchedEntry = {
+        id: anime.id,
+        title: anime.title,
+        poster: anime.poster,
+        type: anime.type,
+        rating: anime.rating,
+        provider: anime.provider,
+        lang: anime.lang,
+        lastEpisodeNumber: epNumber,
+        totalEpisodes: total,
+        updatedAt: new Date().toISOString(),
+      };
+      const next = [entry, ...prev.filter((item) => item.id !== anime.id)].slice(0, 50);
+      localStorage.setItem('echado_history_v1', JSON.stringify(next));
+      return next;
+    });
+  };
+
+  const continueWatching = watchHistory.filter(
+    (item) => item.totalEpisodes === 0 || item.lastEpisodeNumber < item.totalEpisodes
+  );
+  const completedAnimes = watchHistory.filter(
+    (item) => item.totalEpisodes > 0 && item.lastEpisodeNumber >= item.totalEpisodes
+  );
+
+  const playEpisode = async (ep: Episode, detailOverride?: EnrichedAnimeDetail, epCount?: number) => {
     setActiveEpisode(ep);
     setDownloadMsg(null);
     setStreamError(null);
     setStreams(null);
     setActiveSourceIdx(0);
+    const targetAnime = detailOverride ?? selectedAnime;
+    if (targetAnime) {
+      recordWatchHistory(targetAnime, ep.number, epCount ?? episodes.length);
+    }
     try {
       const data = await api.getStreams(ep.id, lang);
       setStreams(data);
@@ -344,7 +395,13 @@ function EchadoApp() {
   };
 
   const hero = spotlight[heroIndex] ?? trending[0];
-  const rawList = showFavoritesView ? favorites : (searchResults ?? categoryResults ?? trending);
+  const myListItems =
+    myListTab === 'favorites'
+      ? favorites
+      : myListTab === 'continue'
+        ? continueWatching
+        : completedAnimes;
+  const rawList = showFavoritesView ? myListItems : (searchResults ?? categoryResults ?? trending);
   const displayList =
     searchResults && formatFilter !== 'ALL'
       ? rawList.filter((item) => {
@@ -1084,13 +1141,75 @@ function EchadoApp() {
               </div>
             )}
 
+            {showFavoritesView && (
+              <div className="categories-bar">
+                <button
+                  className={`category-pill ${myListTab === 'favorites' ? 'active' : ''}`}
+                  onClick={() => setMyListTab('favorites')}
+                >
+                  Lista de Favoritos ({favorites.length})
+                </button>
+                <button
+                  className={`category-pill ${myListTab === 'continue' ? 'active' : ''}`}
+                  onClick={() => setMyListTab('continue')}
+                >
+                  Continuar viendo ({continueWatching.length})
+                </button>
+                <button
+                  className={`category-pill ${myListTab === 'completed' ? 'active' : ''}`}
+                  onClick={() => setMyListTab('completed')}
+                >
+                  Animes ya vistos ({completedAnimes.length})
+                </button>
+              </div>
+            )}
+
+            {!searchResults && !showFavoritesView && continueWatching.length > 0 && activeCategory === 'ALL' && (
+              <section style={{ marginBottom: '2rem' }}>
+                <h2 className="section-title">Continuar viendo</h2>
+                <div className="anime-grid">
+                  {continueWatching.slice(0, 6).map((item) => {
+                    const pct = Math.min(
+                      100,
+                      Math.round((item.lastEpisodeNumber / Math.max(1, item.totalEpisodes)) * 100)
+                    );
+                    return (
+                      <article
+                        key={`cw-${item.id}`}
+                        className="anime-card"
+                        onClick={() => openAnime(item)}
+                      >
+                        <img src={item.poster} alt={item.title} loading="lazy" />
+                        <div className="progress-track">
+                          <div className="progress-fill" style={{ width: `${pct}%` }} />
+                        </div>
+                        <div className="anime-card-body">
+                          <div className="anime-card-title">{item.title}</div>
+                          <div className="anime-card-meta">
+                            <span>
+                              Ep. {item.lastEpisodeNumber} / {item.totalEpisodes}
+                            </span>
+                            <span>{pct}%</span>
+                          </div>
+                        </div>
+                      </article>
+                    );
+                  })}
+                </div>
+              </section>
+            )}
+
             <h2 className="section-title">
               {showFavoritesView
-                ? `Mi Lista de Favoritos (${favorites.length})`
+                ? myListTab === 'favorites'
+                  ? `Lista de Favoritos (${favorites.length})`
+                  : myListTab === 'continue'
+                    ? `Continuar viendo (${continueWatching.length})`
+                    : `Animes ya vistos (${completedAnimes.length})`
                 : searchResults
                   ? `Resultados para "${searchQuery}"`
                   : activeCategory !== 'ALL'
-                    ? `Categoría: ${CATEGORIES.find((c) => c.id === activeCategory)?.label}`
+                    ? `Categoría: ${GENRE_LABELS_ES[activeCategory] ?? activeCategory}`
                     : 'Tendencias y Estrenos'}
             </h2>
 
