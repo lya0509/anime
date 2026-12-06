@@ -272,6 +272,18 @@ function EchadoApp() {
   };
 
   const openAnime = async (anime: AnimeSummary) => {
+    // Instant optimistic transition (0ms) so Home never flashes while loading detail
+    setSelectedAnime({
+      ...anime,
+      synopsis: 'Cargando sinopsis...',
+      genres: [],
+      status: 'UNKNOWN',
+      year: null,
+      totalEpisodes: anime.episodesSub ?? null,
+      anilistId: null,
+      tmdbId: null,
+    });
+    setEpisodes([]);
     setShowScheduleView(false);
     setShowCategoriesView(false);
     setShowFavoritesView(false);
