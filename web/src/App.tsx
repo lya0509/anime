@@ -158,6 +158,12 @@ function EchadoApp() {
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
+    document.title = showMoviesView
+      ? 'Echado — Películas y Series'
+      : 'Echado — Streaming Personal de Anime';
+  }, [showMoviesView]);
+
+  useEffect(() => {
     setLoading(true);
     setSearchResults(null);
     api
@@ -591,20 +597,43 @@ function EchadoApp() {
 
         <div className="nav-right">
           <div className="search-container">
-            <form className="search-form" onSubmit={handleSearch}>
+            <form
+              className="search-form"
+              onSubmit={(e) => {
+                if (showMoviesView) {
+                  e.preventDefault();
+                  const q = searchQuery.trim();
+                  if (!q) return;
+                  setMovieQuery(q);
+                  setLoading(true);
+                  setActiveMovie(null);
+                  setMoviesSubView('home');
+                  api
+                    .searchMovies(q)
+                    .then((data) => setMoviesList(data.results))
+                    .finally(() => setLoading(false));
+                } else {
+                  handleSearch(e);
+                }
+              }}
+            >
               <Search size={16} color="var(--text-muted)" />
               <input
                 value={searchQuery}
-                onFocus={() => suggestions.length > 0 && setShowSuggestions(true)}
+                onFocus={() => !showMoviesView && suggestions.length > 0 && setShowSuggestions(true)}
                 onBlur={() => window.setTimeout(() => setShowSuggestions(false), 180)}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Buscar anime (ej. Dragon Ball)..."
+                placeholder={
+                  showMoviesView
+                    ? 'Buscar película o serie...'
+                    : 'Buscar anime (ej. Dragon Ball)...'
+                }
               />
               <button type="submit" className="search-submit-btn">
                 Buscar
               </button>
             </form>
-            {showSuggestions && suggestions.length > 0 && (
+            {!showMoviesView && showSuggestions && suggestions.length > 0 && (
               <div className="autocomplete-dropdown">
                 {suggestions.map((item) => (
                   <button
@@ -885,17 +914,6 @@ function EchadoApp() {
                         ? 'Categorías de Películas y Series'
                         : 'Películas y Series Destacadas'}
                   </h2>
-                  <form className="search-form" onSubmit={handleMovieSearch}>
-                    <Search size={16} color="var(--text-muted)" />
-                    <input
-                      value={movieQuery}
-                      onChange={(e) => setMovieQuery(e.target.value)}
-                      placeholder="Buscar película o serie..."
-                    />
-                    <button type="submit" className="search-submit-btn">
-                      Buscar
-                    </button>
-                  </form>
                 </div>
 
                 {moviesSubView === 'categories' && (
@@ -908,7 +926,23 @@ function EchadoApp() {
                       <button
                         key={cat.id}
                         className={`category-pill ${movieCategoryFilter === cat.id ? 'active' : ''}`}
-                        onClick={() => setMovieCategoryFilter(cat.id)}
+                        onClick={async () => {
+                          setMovieCategoryFilter(cat.id);
+                          if (
+                            cat.id === 'series' &&
+                            !moviesList.some((m) => m.type.toLowerCase().includes('series'))
+                          ) {
+                            setLoading(true);
+                            try {
+                              const data = await api.searchMovies('Breaking Bad');
+                              if (data.results.length) {
+                                setMoviesList((prev) => [...data.results, ...prev]);
+                              }
+                            } finally {
+                              setLoading(false);
+                            }
+                          }
+                        }}
                       >
                         {cat.label}
                       </button>
@@ -918,33 +952,45 @@ function EchadoApp() {
 
                 {loading ? (
                   <SkeletonGrid />
-                ) : (
-                  <div className="anime-grid">
-                    {(moviesSubView === 'favorites'
-                      ? moviesFavorites
-                      : movieCategoryFilter === 'ALL'
-                        ? moviesList
-                        : moviesList.filter((m) =>
-                            m.type.toLowerCase().includes(movieCategoryFilter)
-                          )
-                    ).map((movie) => (
-                      <article
-                        key={movie.id}
-                        className="anime-card"
-                        onClick={() => openMoviePlayer(movie)}
-                      >
-                        <img src={movie.poster} alt={movie.title} loading="lazy" />
-                        <div className="anime-card-body">
-                          <div className="anime-card-title">{movie.title}</div>
-                          <div className="anime-card-meta">
-                            <span>{movie.type}</span>
-                            <span>{movie.year ?? movie.provider}</span>
-                          </div>
-                        </div>
-                      </article>
-                    ))}
-                  </div>
-                )}
+                ) : (() => {
+                    const filteredMovies =
+                      moviesSubView === 'favorites'
+                        ? moviesFavorites
+                        : movieCategoryFilter === 'ALL'
+                          ? moviesList
+                          : moviesList.filter((m) =>
+                              m.type.toLowerCase().includes(movieCategoryFilter)
+                            );
+                    if (filteredMovies.length === 0) {
+                      return (
+                        <p style={{ color: 'var(--text-muted)', padding: '1rem 0' }}>
+                          {moviesSubView === 'favorites'
+                            ? 'Aún no has guardado películas o series en Mi Lista.'
+                            : 'No hay títulos cargados en esta categoría todavía. Usa el buscador superior para encontrar cualquier serie o película.'}
+                        </p>
+                      );
+                    }
+                    return (
+                      <div className="anime-grid">
+                        {filteredMovies.map((movie) => (
+                          <article
+                            key={movie.id}
+                            className="anime-card"
+                            onClick={() => openMoviePlayer(movie)}
+                          >
+                            <img src={movie.poster} alt={movie.title} loading="lazy" />
+                            <div className="anime-card-body">
+                              <div className="anime-card-title">{movie.title}</div>
+                              <div className="anime-card-meta">
+                                <span>{movie.type}</span>
+                                <span>{movie.year ?? movie.provider}</span>
+                              </div>
+                            </div>
+                          </article>
+                        ))}
+                      </div>
+                    );
+                  })()}
               </>
             )}
           </div>
@@ -1318,17 +1364,6 @@ function EchadoApp() {
                         ? 'Categorías de Películas y Series'
                         : 'Películas y Series Destacadas'}
                   </h2>
-                  <form className="search-form" onSubmit={handleMovieSearch}>
-                    <Search size={16} color="var(--text-muted)" />
-                    <input
-                      value={movieQuery}
-                      onChange={(e) => setMovieQuery(e.target.value)}
-                      placeholder="Buscar película o serie..."
-                    />
-                    <button type="submit" className="search-submit-btn">
-                      Buscar
-                    </button>
-                  </form>
                 </div>
 
                 {moviesSubView === 'categories' && (
@@ -1341,7 +1376,23 @@ function EchadoApp() {
                       <button
                         key={cat.id}
                         className={`category-pill ${movieCategoryFilter === cat.id ? 'active' : ''}`}
-                        onClick={() => setMovieCategoryFilter(cat.id)}
+                        onClick={async () => {
+                          setMovieCategoryFilter(cat.id);
+                          if (
+                            cat.id === 'series' &&
+                            !moviesList.some((m) => m.type.toLowerCase().includes('series'))
+                          ) {
+                            setLoading(true);
+                            try {
+                              const data = await api.searchMovies('Breaking Bad');
+                              if (data.results.length) {
+                                setMoviesList((prev) => [...data.results, ...prev]);
+                              }
+                            } finally {
+                              setLoading(false);
+                            }
+                          }
+                        }}
                       >
                         {cat.label}
                       </button>
@@ -1351,33 +1402,45 @@ function EchadoApp() {
 
                 {loading ? (
                   <SkeletonGrid />
-                ) : (
-                  <div className="anime-grid">
-                    {(moviesSubView === 'favorites'
-                      ? moviesFavorites
-                      : movieCategoryFilter === 'ALL'
-                        ? moviesList
-                        : moviesList.filter((m) =>
-                            m.type.toLowerCase().includes(movieCategoryFilter)
-                          )
-                    ).map((movie) => (
-                      <article
-                        key={movie.id}
-                        className="anime-card"
-                        onClick={() => openMoviePlayer(movie)}
-                      >
-                        <img src={movie.poster} alt={movie.title} loading="lazy" />
-                        <div className="anime-card-body">
-                          <div className="anime-card-title">{movie.title}</div>
-                          <div className="anime-card-meta">
-                            <span>{movie.type}</span>
-                            <span>{movie.year ?? movie.provider}</span>
-                          </div>
-                        </div>
-                      </article>
-                    ))}
-                  </div>
-                )}
+                ) : (() => {
+                    const filteredMovies =
+                      moviesSubView === 'favorites'
+                        ? moviesFavorites
+                        : movieCategoryFilter === 'ALL'
+                          ? moviesList
+                          : moviesList.filter((m) =>
+                              m.type.toLowerCase().includes(movieCategoryFilter)
+                            );
+                    if (filteredMovies.length === 0) {
+                      return (
+                        <p style={{ color: 'var(--text-muted)', padding: '1rem 0' }}>
+                          {moviesSubView === 'favorites'
+                            ? 'Aún no has guardado películas o series en Mi Lista.'
+                            : 'No hay títulos cargados en esta categoría todavía. Usa el buscador superior para encontrar cualquier serie o película.'}
+                        </p>
+                      );
+                    }
+                    return (
+                      <div className="anime-grid">
+                        {filteredMovies.map((movie) => (
+                          <article
+                            key={movie.id}
+                            className="anime-card"
+                            onClick={() => openMoviePlayer(movie)}
+                          >
+                            <img src={movie.poster} alt={movie.title} loading="lazy" />
+                            <div className="anime-card-body">
+                              <div className="anime-card-title">{movie.title}</div>
+                              <div className="anime-card-meta">
+                                <span>{movie.type}</span>
+                                <span>{movie.year ?? movie.provider}</span>
+                              </div>
+                            </div>
+                          </article>
+                        ))}
+                      </div>
+                    );
+                  })()}
               </>
             )}
           </div>
@@ -1838,17 +1901,6 @@ function EchadoApp() {
                         ? 'Categorías de Películas y Series'
                         : 'Películas y Series Destacadas'}
                   </h2>
-                  <form className="search-form" onSubmit={handleMovieSearch}>
-                    <Search size={16} color="var(--text-muted)" />
-                    <input
-                      value={movieQuery}
-                      onChange={(e) => setMovieQuery(e.target.value)}
-                      placeholder="Buscar película o serie..."
-                    />
-                    <button type="submit" className="search-submit-btn">
-                      Buscar
-                    </button>
-                  </form>
                 </div>
 
                 {moviesSubView === 'categories' && (
@@ -1861,7 +1913,23 @@ function EchadoApp() {
                       <button
                         key={cat.id}
                         className={`category-pill ${movieCategoryFilter === cat.id ? 'active' : ''}`}
-                        onClick={() => setMovieCategoryFilter(cat.id)}
+                        onClick={async () => {
+                          setMovieCategoryFilter(cat.id);
+                          if (
+                            cat.id === 'series' &&
+                            !moviesList.some((m) => m.type.toLowerCase().includes('series'))
+                          ) {
+                            setLoading(true);
+                            try {
+                              const data = await api.searchMovies('Breaking Bad');
+                              if (data.results.length) {
+                                setMoviesList((prev) => [...data.results, ...prev]);
+                              }
+                            } finally {
+                              setLoading(false);
+                            }
+                          }
+                        }}
                       >
                         {cat.label}
                       </button>
@@ -1871,33 +1939,45 @@ function EchadoApp() {
 
                 {loading ? (
                   <SkeletonGrid />
-                ) : (
-                  <div className="anime-grid">
-                    {(moviesSubView === 'favorites'
-                      ? moviesFavorites
-                      : movieCategoryFilter === 'ALL'
-                        ? moviesList
-                        : moviesList.filter((m) =>
-                            m.type.toLowerCase().includes(movieCategoryFilter)
-                          )
-                    ).map((movie) => (
-                      <article
-                        key={movie.id}
-                        className="anime-card"
-                        onClick={() => openMoviePlayer(movie)}
-                      >
-                        <img src={movie.poster} alt={movie.title} loading="lazy" />
-                        <div className="anime-card-body">
-                          <div className="anime-card-title">{movie.title}</div>
-                          <div className="anime-card-meta">
-                            <span>{movie.type}</span>
-                            <span>{movie.year ?? movie.provider}</span>
-                          </div>
-                        </div>
-                      </article>
-                    ))}
-                  </div>
-                )}
+                ) : (() => {
+                    const filteredMovies =
+                      moviesSubView === 'favorites'
+                        ? moviesFavorites
+                        : movieCategoryFilter === 'ALL'
+                          ? moviesList
+                          : moviesList.filter((m) =>
+                              m.type.toLowerCase().includes(movieCategoryFilter)
+                            );
+                    if (filteredMovies.length === 0) {
+                      return (
+                        <p style={{ color: 'var(--text-muted)', padding: '1rem 0' }}>
+                          {moviesSubView === 'favorites'
+                            ? 'Aún no has guardado películas o series en Mi Lista.'
+                            : 'No hay títulos cargados en esta categoría todavía. Usa el buscador superior para encontrar cualquier serie o película.'}
+                        </p>
+                      );
+                    }
+                    return (
+                      <div className="anime-grid">
+                        {filteredMovies.map((movie) => (
+                          <article
+                            key={movie.id}
+                            className="anime-card"
+                            onClick={() => openMoviePlayer(movie)}
+                          >
+                            <img src={movie.poster} alt={movie.title} loading="lazy" />
+                            <div className="anime-card-body">
+                              <div className="anime-card-title">{movie.title}</div>
+                              <div className="anime-card-meta">
+                                <span>{movie.type}</span>
+                                <span>{movie.year ?? movie.provider}</span>
+                              </div>
+                            </div>
+                          </article>
+                        ))}
+                      </div>
+                    );
+                  })()}
               </>
             )}
           </div>
