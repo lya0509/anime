@@ -154,6 +154,40 @@ export async function registerCatalogRoutes(app: FastifyInstance): Promise<void>
     }
   );
 
+  app.get<{ Querystring: { animeId?: string; ep?: string } }>(
+    '/api/v1/catalog/roku/stream',
+    async (req, reply) => {
+      const { animeId, ep = '1' } = req.query;
+      if (!animeId) {
+        return reply.code(400).send({ error: 'animeId is required' });
+      }
+      const epNum = Math.max(1, Number(ep) || 1);
+      let lookupTitle = animeId;
+      if (animeId.startsWith('anilist-')) {
+        try {
+          const detail = (await anilistProvider.getDetail(
+            Number(animeId.replace('anilist-', '')),
+            'en'
+          )) as { romajiTitle?: string; title?: string };
+          lookupTitle = detail.romajiTitle || detail.title || lookupTitle;
+        } catch {
+          // keep animeId
+        }
+      }
+      const resolved = await anime1vProvider.resolveDirectStreamForRokuAndMp4(lookupTitle, epNum);
+      if (!resolved) {
+        return reply.code(404).send({ error: 'No direct HLS/MP4 stream found for Roku' });
+      }
+      return {
+        animeId,
+        episode: epNum,
+        title: lookupTitle,
+        url: resolved.proxiedHlsUrl,
+        streamFormat: resolved.mediaType === 'hls' ? 'hls' : 'mp4',
+      };
+    }
+  );
+
   app.get<{
     Querystring: { episodeId?: string; server?: string; category?: string; lang?: string };
   }>('/api/v1/catalog/streams', async (req, reply) => {

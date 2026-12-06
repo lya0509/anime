@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<component name="StreamTask" extends="Task">
+  <interface>
+    <field id="bffUrl" type="string" />
+    <field id="animeId" type="string" />
+    <field id="episode" type="integer" value="1" />
+    <field id="streamUrl" type="string" />
+    <field id="streamFormat" type="string" value="hls" />
+    <field id="errorMsg" type="string" />
+  </interface>
+  <script type="text/brightscript" uri="pkg:/components/StreamTask.brs" />
+</component>

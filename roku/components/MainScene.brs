@@ -25,15 +25,35 @@ sub onItemSelected()
     selected = m.rowList.rowItemSelected
     row = m.rowList.content.getChild(selected[0])
     item = row.getChild(selected[1])
-    if item <> invalid and item.url <> ""
+    if item <> invalid and item.id <> ""
+        m.selectedTitle = item.title
+        m.statusLabel.text = "Resolviendo stream HLS para " + item.title + "..."
+        m.streamTask = CreateObject("roSGNode", "StreamTask")
+        m.streamTask.bffUrl = m.catalogTask.bffUrl
+        m.streamTask.animeId = item.id
+        m.streamTask.episode = 1
+        m.streamTask.observeField("streamUrl", "onStreamResolved")
+        m.streamTask.observeField("errorMsg", "onStreamError")
+        m.streamTask.control = "RUN"
+    end if
+end sub
+
+sub onStreamResolved()
+    if m.streamTask.streamUrl <> ""
         videoContent = CreateObject("roSGNode", "ContentNode")
-        videoContent.url = item.url
-        videoContent.title = item.title
-        videoContent.streamFormat = "hls"
+        videoContent.url = m.streamTask.streamUrl
+        videoContent.title = m.selectedTitle
+        videoContent.streamFormat = m.streamTask.streamFormat
         m.videoPlayer.content = videoContent
         m.videoPlayer.visible = true
         m.videoPlayer.setFocus(true)
         m.videoPlayer.control = "play"
+    end if
+end sub
+
+sub onStreamError()
+    if m.streamTask.errorMsg <> ""
+        m.statusLabel.text = m.streamTask.errorMsg
     end if
 end sub
 
