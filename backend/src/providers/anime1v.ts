@@ -191,7 +191,9 @@ export const anime1vProvider = {
         data?: { servers?: { sub?: EpisodeServerItem[] } };
       }>(`/api/v1/anime/episode?url=${encodeURIComponent(tioUrl)}`, 10000);
 
-      const urls = (ep.data?.servers?.sub ?? []).map((s) => s.url).filter((u): u is string => Boolean(u));
+      const urls = (ep.data?.servers?.sub ?? [])
+        .map((s) => s.url)
+        .filter((u): u is string => Boolean(u) && !u.includes('hqq.tv') && !u.includes('netu'));
       if (!urls.length) return null;
 
       const resolved = await fetchJson<{
