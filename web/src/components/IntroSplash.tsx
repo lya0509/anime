@@ -4,14 +4,12 @@ interface IntroSplashProps {
   onFinish: () => void;
 }
 
-const LETTERS = ['E', 'C', 'H', 'A', 'D', 'O'];
-
 export const IntroSplash: React.FC<IntroSplashProps> = ({ onFinish }) => {
   const [fading, setFading] = useState(false);
 
   useEffect(() => {
-    const fadeTimer = window.setTimeout(() => setFading(true), 3200);
-    const doneTimer = window.setTimeout(() => onFinish(), 3800);
+    const fadeTimer = window.setTimeout(() => setFading(true), 3500);
+    const doneTimer = window.setTimeout(() => onFinish(), 4200);
     return () => {
       window.clearTimeout(fadeTimer);
       window.clearTimeout(doneTimer);
@@ -19,24 +17,11 @@ export const IntroSplash: React.FC<IntroSplashProps> = ({ onFinish }) => {
   }, [onFinish]);
 
   return (
-    <div className={`intro-splash ae-intro ${fading ? 'fade-out' : ''}`}>
+    <div className={`intro-splash ae-cinema-intro ${fading ? 'fade-out' : ''}`}>
+      <div className="ae-cinema-bg" style={{ backgroundImage: 'url(/intro-bg.jpg)' }} />
+      <div className="ae-cinema-vignette" />
       <div className="ae-crt-line" />
       <div className="ae-flare" />
-      <div className="ae-stage">
-        <div className="ae-wordmark" aria-label="ECHADO ANIME">
-          {LETTERS.map((ch, i) => (
-            <span
-              key={ch + i}
-              className="ae-letter"
-              style={{ animationDelay: `${0.55 + i * 0.08}s` }}
-            >
-              {ch}
-            </span>
-          ))}
-        </div>
-        <div className="ae-sub">ANIME</div>
-        <div className="ae-bar" />
-      </div>
     </div>
   );
 };

@@ -863,6 +863,59 @@ body {
   font-size: 0.88rem;
 }
 
+/* Photorealistic Cinema Push-In Intro (Netflix / After Effects style) */
+.ae-cinema-intro {
+  background: #040507;
+  overflow: hidden;
+  cursor: default;
+}
+
+.ae-cinema-bg {
+  position: absolute;
+  inset: 0;
+  background-size: cover;
+  background-position: center;
+  opacity: 0;
+  filter: brightness(0.18) contrast(1.15);
+  transform: scale(1);
+  animation: cinemaPushIn 3.6s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.ae-cinema-vignette {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle at 50% 45%, transparent 30%, rgba(4, 5, 7, 0.85) 100%);
+  pointer-events: none;
+}
+
+.ae-cinema-intro.fade-out .ae-cinema-bg {
+  transform: scale(1.24);
+  transition: transform 0.7s ease-in;
+}
+
+@keyframes cinemaPushIn {
+  0% {
+    opacity: 0;
+    filter: brightness(0.15) contrast(1.2);
+    transform: scale(1);
+  }
+  18% {
+    opacity: 1;
+    filter: brightness(0.32) contrast(1.15);
+    transform: scale(1.02);
+  }
+  32% {
+    opacity: 1;
+    filter: brightness(1.18) contrast(1.08);
+    transform: scale(1.05);
+  }
+  100% {
+    opacity: 1;
+    filter: brightness(1) contrast(1.05);
+    transform: scale(1.15);
+  }
+}
+
 @keyframes handPress {
   0% { transform: translateY(18px); opacity: 0; }
   40% { transform: translateY(0); opacity: 1; }
