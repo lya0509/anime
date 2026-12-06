@@ -79,24 +79,38 @@ export const peliApiProvider = {
     return { results: list.map(mapMovie) };
   },
 
-  async getServers(url: string): Promise<{ sources: Array<{ url: string; quality: string; isM3U8: boolean }> }> {
-    const data = await fetchJson<{
-      data?: Array<{ server?: string; name?: string; url?: string; lang?: string }> | { servers?: Array<{ server?: string; name?: string; url?: string; lang?: string }> };
-      servers?: Array<{ server?: string; name?: string; url?: string; lang?: string }>;
-    }>(`/api/v1/content/servers?url=${encodeURIComponent(url)}`);
+  async getServers(urlOrSlug: string): Promise<{ sources: Array<{ url: string; quality: string; isM3U8: boolean }> }> {
+    const slug = urlOrSlug
+      .replace(/^https?:\/\/[^/]+\/(pelicula|serie|anime)\//i, '')
+      .replace(/\/+$/, '');
 
-    const raw = Array.isArray(data.data)
-      ? data.data
-      : data.data?.servers ?? data.servers ?? [];
+    const data = await fetchJson<{
+      data?: {
+        servers?: Array<{
+          server?: string;
+          name?: string;
+          embedUrl?: string;
+          url?: string;
+          language?: string;
+          lang?: string;
+        }>;
+      };
+    }>(`/api/v1/content/info/${encodeURIComponent(slug)}`, 20000);
+
+    const raw = data.data?.servers ?? [];
 
     return {
       sources: raw
-        .filter((s) => Boolean(s.url))
-        .map((s) => ({
-          url: s.url!,
-          quality: `${s.lang ? `${s.lang} · ` : ''}${s.server || s.name || 'Player'}`,
-          isM3U8: s.url!.includes('.m3u8'),
-        })),
+        .filter((s) => Boolean(s.embedUrl || s.url))
+        .map((s) => {
+          const targetUrl = (s.embedUrl || s.url)!;
+          const langLabel = s.language || s.lang;
+          return {
+            url: targetUrl,
+            quality: `${langLabel ? `${langLabel} · ` : ''}${s.server || s.name || 'Player'}`,
+            isM3U8: targetUrl.includes('.m3u8'),
+          };
+        }),
     };
   },
 };
