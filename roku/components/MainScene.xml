@@ -23,6 +23,7 @@
 
     <LayoutGroup
       id="navBar"
+      focusable="true"
       translation="[680, 42]"
       layoutDirection="horiz"
       itemSpacings="[24]"

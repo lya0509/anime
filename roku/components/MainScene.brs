@@ -12,6 +12,7 @@ sub init()
     m.videoPlayer = m.top.findNode("videoPlayer")
     m.loadingOverlay = m.top.findNode("loadingOverlay")
 
+    m.navBar = m.top.findNode("navBar")
     m.navNodes = [
         m.top.findNode("nav0"),
         m.top.findNode("nav1"),
@@ -219,7 +220,7 @@ function onKeyEvent(key as String, press as Boolean) as Boolean
         if key = "up" and not m.inNavBar
             m.inNavBar = true
             updateNavHighlight()
-            m.top.setFocus(true)
+            m.navBar.setFocus(true)
             return true
         else if m.inNavBar
             if key = "left" and m.navIndex > 0
