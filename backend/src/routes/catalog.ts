@@ -130,7 +130,11 @@ export async function registerCatalogRoutes(app: FastifyInstance): Promise<void>
         const numericId = Number(req.params.id.replace('anilist-', ''));
         try {
           const detail = await anilistProvider.getDetail(numericId, lang);
-          const count = Math.min(detail.totalEpisodes || 12, 100);
+          // For currently airing animes, only list episodes that have actually aired
+          const airedCount = detail.nextAiringEpisode
+            ? Math.max(1, detail.nextAiringEpisode.episode - 1)
+            : detail.totalEpisodes || 12;
+          const count = Math.min(airedCount, 100);
           const episodes = Array.from({ length: count }, (_, idx) => ({
             id: `${req.params.id}-ep-${idx + 1}`,
             number: idx + 1,
