@@ -23,6 +23,25 @@ import { ThemeProvider, useThemePrefs } from './context/ThemeContext.tsx';
 import { ThemeStudio } from './components/ThemeStudio.tsx';
 import { VideoPlayer } from './components/VideoPlayer.tsx';
 
+const GENRE_LABELS_ES: Record<string, string> = {
+  Action: 'Acción',
+  Adventure: 'Aventura',
+  Comedy: 'Comedia',
+  Drama: 'Drama',
+  Fantasy: 'Fantasía',
+  Horror: 'Terror',
+  Mecha: 'Mecha',
+  Music: 'Música',
+  Mystery: 'Misterio',
+  Psychological: 'Psicológico',
+  Romance: 'Romance',
+  'Sci-Fi': 'Ciencia Ficción',
+  'Slice of Life': 'Recuentos de la vida',
+  Sports: 'Deportes',
+  Supernatural: 'Sobrenatural',
+  Thriller: 'Suspenso',
+};
+
 const CATEGORIES = [
   { id: 'ALL', label: 'Todos' },
   { id: 'Action', label: 'Acción' },
@@ -424,7 +443,7 @@ function EchadoApp() {
                 <div className="genre-chips">
                   {selectedAnime.genres?.map((g) => (
                     <span key={g} className="genre-chip">
-                      {g}
+                      {lang === 'es' ? (GENRE_LABELS_ES[g] ?? g) : g}
                     </span>
                   ))}
                 </div>
