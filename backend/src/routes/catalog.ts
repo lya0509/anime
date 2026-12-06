@@ -87,6 +87,24 @@ export async function registerCatalogRoutes(app: FastifyInstance): Promise<void>
     }
   );
 
+  app.get<{ Querystring: { genres?: string; match?: string; lang?: string } }>(
+    '/api/v1/catalog/random',
+    async (req, reply) => {
+      const lang = req.query.lang === 'es' ? 'es' : 'en';
+      const match = req.query.match === 'any' ? 'any' : 'all';
+      const genres = (req.query.genres ?? '')
+        .split(',')
+        .map((g) => g.trim())
+        .filter(Boolean);
+      try {
+        return await anilistProvider.getRandomByGenres(genres, match, lang);
+      } catch (err) {
+        app.log.error(err);
+        return reply.code(502).send({ error: 'Failed to get random recommendation' });
+      }
+    }
+  );
+
   app.get<{ Params: { id: string }; Querystring: { lang?: string } }>(
     '/api/v1/catalog/anime/:id',
     async (req, reply) => {

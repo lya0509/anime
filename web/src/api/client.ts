@@ -73,6 +73,15 @@ export const api = {
     return request<{ days: WeeklyScheduleDay[] }>(`/catalog/schedule?lang=${lang}`);
   },
 
+  getRandom(genres: string[], match: 'all' | 'any', lang: ProviderLang) {
+    const params = new URLSearchParams({
+      genres: genres.join(','),
+      match,
+      lang,
+    });
+    return request<{ anime: AnimeSummary | null }>(`/catalog/random?${params.toString()}`);
+  },
+
   getEpisodes(id: string, lang: ProviderLang) {
     return request<{ animeId: string; total: number; episodes: Episode[] }>(
       `/catalog/anime/${encodeURIComponent(id)}/episodes?lang=${lang}`

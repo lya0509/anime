@@ -6,10 +6,12 @@ import {
   ChevronRight,
   Clock,
   Download,
+  Grid,
   Heart,
   Music,
   Play,
   Search,
+  Shuffle,
   Sparkles,
   VolumeX,
 } from 'lucide-react';
@@ -23,6 +25,21 @@ import { api, type EnrichedAnimeDetail, type WeeklyScheduleDay } from './api/cli
 import { ThemeProvider, useThemePrefs } from './context/ThemeContext.tsx';
 import { ThemeStudio } from './components/ThemeStudio.tsx';
 import { VideoPlayer } from './components/VideoPlayer.tsx';
+import { IntroSplash } from './components/IntroSplash.tsx';
+
+function SkeletonGrid() {
+  return (
+    <div className="anime-grid">
+      {Array.from({ length: 12 }).map((_, i) => (
+        <div key={i} className="skeleton-card">
+          <div className="skeleton-poster" />
+          <div className="skeleton-line" style={{ width: '78%' }} />
+          <div className="skeleton-line" style={{ width: '45%' }} />
+        </div>
+      ))}
+    </div>
+  );
+}
 
 const GENRE_LABELS_ES: Record<string, string> = {
   Action: 'Acción',
@@ -59,6 +76,7 @@ const CATEGORIES = [
 
 function EchadoApp() {
   const { prefs, updatePrefs, isBgmPlaying, toggleBgm } = useThemePrefs();
+  const [showIntro, setShowIntro] = useState(() => !sessionStorage.getItem('echado_intro_seen'));
   const [lang, setLang] = useState<ProviderLang>('es');
   const [studioOpen, setStudioOpen] = useState(false);
 
@@ -69,6 +87,10 @@ function EchadoApp() {
   const [categoryResults, setCategoryResults] = useState<AnimeSummary[] | null>(null);
   const [showFavoritesView, setShowFavoritesView] = useState(false);
   const [showScheduleView, setShowScheduleView] = useState(false);
+  const [showCategoriesView, setShowCategoriesView] = useState(false);
+  const [randomGenres, setRandomGenres] = useState<string[]>([]);
+  const [randomMatch, setRandomMatch] = useState<'all' | 'any'>('all');
+  const [randomStatus, setRandomStatus] = useState<string | null>(null);
   const [scheduleDays, setScheduleDays] = useState<WeeklyScheduleDay[]>([]);
   const [activeDayIdx, setActiveDayIdx] = useState<number>(new Date().getDay());
   const [favorites, setFavorites] = useState<AnimeSummary[]>(() => {
@@ -163,9 +185,38 @@ function EchadoApp() {
     setCategoryResults(null);
     setShowFavoritesView(false);
     setShowScheduleView(false);
+    setShowCategoriesView(false);
     setActiveCategory('ALL');
     setSearchQuery('');
     setStreamError(null);
+  };
+
+  const openCategoriesHub = () => {
+    setSelectedAnime(null);
+    setSearchResults(null);
+    setShowFavoritesView(false);
+    setShowScheduleView(false);
+    setShowCategoriesView(true);
+    setRandomStatus(null);
+  };
+
+  const toggleRandomGenre = (g: string) => {
+    setRandomGenres((prev) => (prev.includes(g) ? prev.filter((x) => x !== g) : [...prev, g]));
+  };
+
+  const runRandomRecommendation = async () => {
+    setRandomStatus('Buscando tu recomendación aleatoria...');
+    try {
+      const { anime } = await api.getRandom(randomGenres, randomMatch, lang);
+      if (!anime) {
+        setRandomStatus('No se encontró un anime con esa combinación exacta. Prueba con menos géneros o modo "Al menos uno".');
+        return;
+      }
+      setRandomStatus(null);
+      await openAnime(anime);
+    } catch {
+      setRandomStatus('Error al buscar recomendación aleatoria.');
+    }
   };
 
   const openSchedule = async () => {
@@ -203,6 +254,9 @@ function EchadoApp() {
   };
 
   const openAnime = async (anime: AnimeSummary) => {
+    setShowScheduleView(false);
+    setShowCategoriesView(false);
+    setShowFavoritesView(false);
     setLoading(true);
     setDownloadMsg(null);
     setStreamError(null);
@@ -302,6 +356,14 @@ function EchadoApp() {
 
   return (
     <div className="app-shell">
+      {showIntro && (
+        <IntroSplash
+          onFinish={() => {
+            sessionStorage.setItem('echado_intro_seen', '1');
+            setShowIntro(false);
+          }}
+        />
+      )}
       {prefs.wallpaperUrl && (
         <div
           className="custom-wallpaper"
@@ -360,6 +422,13 @@ function EchadoApp() {
               {isBgmPlaying ? <Music size={16} color="var(--accent)" /> : <VolumeX size={16} />}
             </button>
           )}
+
+          <button
+            className={showCategoriesView ? 'btn-primary' : 'btn-secondary'}
+            onClick={openCategoriesHub}
+          >
+            <Grid size={16} /> Categorías
+          </button>
 
           <button
             className={showScheduleView ? 'btn-primary' : 'btn-secondary'}
@@ -456,7 +525,75 @@ function EchadoApp() {
                       </div>
                     )}
                   </>
-                ) : showScheduleView ? (
+                ) : showCategoriesView ? (
+          <div>
+            <div className="top-action-bar">
+              <button className="btn-secondary" onClick={goHome}>
+                <ArrowLeft size={16} /> Volver al inicio
+              </button>
+              <h2 className="section-title" style={{ marginBottom: 0 }}>
+                Categorías y Recomendación Aleatoria
+              </h2>
+            </div>
+
+            <section className="random-box">
+              <div className="studio-label-row">
+                <Shuffle size={18} color="var(--accent)" />
+                <strong>Recomendación Aleatoria por Géneros</strong>
+              </div>
+              <p className="studio-hint">
+                Marca los géneros que quieras combinar y elige si el anime debe incluir TODOS o al menos UNO.
+              </p>
+              <div className="categories-bar" style={{ marginBottom: 0 }}>
+                {Object.entries(GENRE_LABELS_ES).map(([key, label]) => (
+                  <button
+                    key={key}
+                    className={`category-pill ${randomGenres.includes(key) ? 'active' : ''}`}
+                    onClick={() => toggleRandomGenre(key)}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+              <div className="random-controls">
+                <div className="lang-toggle">
+                  <button
+                    className={randomMatch === 'all' ? 'active' : ''}
+                    onClick={() => setRandomMatch('all')}
+                  >
+                    Incluir TODOS los elegidos
+                  </button>
+                  <button
+                    className={randomMatch === 'any' ? 'active' : ''}
+                    onClick={() => setRandomMatch('any')}
+                  >
+                    Al menos UNO
+                  </button>
+                </div>
+                <button className="btn-primary" onClick={runRandomRecommendation}>
+                  <Shuffle size={16} /> Buscar Aleatorio
+                </button>
+              </div>
+              {randomStatus && <p style={{ color: 'var(--accent)', fontWeight: 600 }}>{randomStatus}</p>}
+            </section>
+
+            <h3 className="section-title">Explorar por Categoría</h3>
+            <div className="categories-bar">
+              {Object.entries(GENRE_LABELS_ES).map(([key, label]) => (
+                <button
+                  key={key}
+                  className={`category-pill ${activeCategory === key ? 'active' : ''}`}
+                  onClick={() => {
+                    setShowCategoriesView(false);
+                    selectCategory(key);
+                  }}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
+        ) : showScheduleView ? (
           <div>
             <div className="top-action-bar">
               <button className="btn-secondary" onClick={goHome}>
@@ -480,7 +617,7 @@ function EchadoApp() {
             </div>
 
             {loading ? (
-              <p style={{ color: 'var(--text-muted)' }}>Cargando calendario semanal...</p>
+              <SkeletonGrid />
             ) : (
               <div className="anime-grid">
                 {(scheduleDays.find((d) => d.dayIndex === activeDayIdx)?.items ?? []).map(
@@ -626,6 +763,74 @@ function EchadoApp() {
               </aside>
             </div>
           </div>
+        ) : showCategoriesView ? (
+          <div>
+            <div className="top-action-bar">
+              <button className="btn-secondary" onClick={goHome}>
+                <ArrowLeft size={16} /> Volver al inicio
+              </button>
+              <h2 className="section-title" style={{ marginBottom: 0 }}>
+                Categorías y Recomendación Aleatoria
+              </h2>
+            </div>
+
+            <section className="random-box">
+              <div className="studio-label-row">
+                <Shuffle size={18} color="var(--accent)" />
+                <strong>Recomendación Aleatoria por Géneros</strong>
+              </div>
+              <p className="studio-hint">
+                Marca los géneros que quieras combinar y elige si el anime debe incluir TODOS o al menos UNO.
+              </p>
+              <div className="categories-bar" style={{ marginBottom: 0 }}>
+                {Object.entries(GENRE_LABELS_ES).map(([key, label]) => (
+                  <button
+                    key={key}
+                    className={`category-pill ${randomGenres.includes(key) ? 'active' : ''}`}
+                    onClick={() => toggleRandomGenre(key)}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+              <div className="random-controls">
+                <div className="lang-toggle">
+                  <button
+                    className={randomMatch === 'all' ? 'active' : ''}
+                    onClick={() => setRandomMatch('all')}
+                  >
+                    Incluir TODOS los elegidos
+                  </button>
+                  <button
+                    className={randomMatch === 'any' ? 'active' : ''}
+                    onClick={() => setRandomMatch('any')}
+                  >
+                    Al menos UNO
+                  </button>
+                </div>
+                <button className="btn-primary" onClick={runRandomRecommendation}>
+                  <Shuffle size={16} /> Buscar Aleatorio
+                </button>
+              </div>
+              {randomStatus && <p style={{ color: 'var(--accent)', fontWeight: 600 }}>{randomStatus}</p>}
+            </section>
+
+            <h3 className="section-title">Explorar por Categoría</h3>
+            <div className="categories-bar">
+              {Object.entries(GENRE_LABELS_ES).map(([key, label]) => (
+                <button
+                  key={key}
+                  className={`category-pill ${activeCategory === key ? 'active' : ''}`}
+                  onClick={() => {
+                    setShowCategoriesView(false);
+                    selectCategory(key);
+                  }}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
         ) : showScheduleView ? (
           <div>
             <div className="top-action-bar">
@@ -650,7 +855,7 @@ function EchadoApp() {
             </div>
 
             {loading ? (
-              <p style={{ color: 'var(--text-muted)' }}>Cargando calendario semanal...</p>
+              <SkeletonGrid />
             ) : (
               <div className="anime-grid">
                 {(scheduleDays.find((d) => d.dayIndex === activeDayIdx)?.items ?? []).map(
@@ -794,10 +999,78 @@ function EchadoApp() {
             </h2>
 
             {loading ? (
-              <p style={{ color: 'var(--text-muted)' }}>Cargando catálogo...</p>
+              <SkeletonGrid />
             ) : displayList.length === 0 ? (
               <p style={{ color: 'var(--text-muted)' }}>No se encontraron resultados.</p>
-            ) : showScheduleView ? (
+            ) : showCategoriesView ? (
+          <div>
+            <div className="top-action-bar">
+              <button className="btn-secondary" onClick={goHome}>
+                <ArrowLeft size={16} /> Volver al inicio
+              </button>
+              <h2 className="section-title" style={{ marginBottom: 0 }}>
+                Categorías y Recomendación Aleatoria
+              </h2>
+            </div>
+
+            <section className="random-box">
+              <div className="studio-label-row">
+                <Shuffle size={18} color="var(--accent)" />
+                <strong>Recomendación Aleatoria por Géneros</strong>
+              </div>
+              <p className="studio-hint">
+                Marca los géneros que quieras combinar y elige si el anime debe incluir TODOS o al menos UNO.
+              </p>
+              <div className="categories-bar" style={{ marginBottom: 0 }}>
+                {Object.entries(GENRE_LABELS_ES).map(([key, label]) => (
+                  <button
+                    key={key}
+                    className={`category-pill ${randomGenres.includes(key) ? 'active' : ''}`}
+                    onClick={() => toggleRandomGenre(key)}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+              <div className="random-controls">
+                <div className="lang-toggle">
+                  <button
+                    className={randomMatch === 'all' ? 'active' : ''}
+                    onClick={() => setRandomMatch('all')}
+                  >
+                    Incluir TODOS los elegidos
+                  </button>
+                  <button
+                    className={randomMatch === 'any' ? 'active' : ''}
+                    onClick={() => setRandomMatch('any')}
+                  >
+                    Al menos UNO
+                  </button>
+                </div>
+                <button className="btn-primary" onClick={runRandomRecommendation}>
+                  <Shuffle size={16} /> Buscar Aleatorio
+                </button>
+              </div>
+              {randomStatus && <p style={{ color: 'var(--accent)', fontWeight: 600 }}>{randomStatus}</p>}
+            </section>
+
+            <h3 className="section-title">Explorar por Categoría</h3>
+            <div className="categories-bar">
+              {Object.entries(GENRE_LABELS_ES).map(([key, label]) => (
+                <button
+                  key={key}
+                  className={`category-pill ${activeCategory === key ? 'active' : ''}`}
+                  onClick={() => {
+                    setShowCategoriesView(false);
+                    selectCategory(key);
+                  }}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
+        ) : showScheduleView ? (
           <div>
             <div className="top-action-bar">
               <button className="btn-secondary" onClick={goHome}>
@@ -821,7 +1094,7 @@ function EchadoApp() {
             </div>
 
             {loading ? (
-              <p style={{ color: 'var(--text-muted)' }}>Cargando calendario semanal...</p>
+              <SkeletonGrid />
             ) : (
               <div className="anime-grid">
                 {(scheduleDays.find((d) => d.dayIndex === activeDayIdx)?.items ?? []).map(

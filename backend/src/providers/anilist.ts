@@ -41,20 +41,35 @@ async function translateToSpanish(text: string): Promise<string> {
   if (!text) return '';
   const cached = synopsisCache.get(text);
   if (cached) return cached;
+  const snippet = text.slice(0, 1800);
   try {
-    const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=es&dt=t&q=${encodeURIComponent(text.slice(0, 1500))}`;
-    const res = await fetch(url, { signal: AbortSignal.timeout(4000) });
-    if (!res.ok) return text;
-    const data = (await res.json()) as [[string, string][]];
-    const translated = data[0].map((seg) => seg[0]).join('');
-    if (translated) {
-      synopsisCache.set(text, translated);
-      return translated;
+    const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=es&dt=t&q=${encodeURIComponent(snippet)}`;
+    const res = await fetch(url, { signal: AbortSignal.timeout(8000) });
+    if (res.ok) {
+      const data = (await res.json()) as [[string, string][]];
+      const translated = data[0].map((seg) => seg[0]).join('');
+      if (translated) {
+        synopsisCache.set(text, translated);
+        return translated;
+      }
     }
-    return text;
   } catch {
-    return text;
+    // Fallback to MyMemory below
   }
+  try {
+    const mmUrl = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(snippet.slice(0, 480))}&langpair=en|es`;
+    const res = await fetch(mmUrl, { signal: AbortSignal.timeout(6000) });
+    if (res.ok) {
+      const data = (await res.json()) as { responseData?: { translatedText?: string } };
+      if (data.responseData?.translatedText) {
+        synopsisCache.set(text, data.responseData.translatedText);
+        return data.responseData.translatedText;
+      }
+    }
+  } catch {
+    // Return original if both translators fail
+  }
+  return text;
 }
 
 function mapMedia(m: AniListMedia, lang: ProviderLang): AnimeSummary {
@@ -333,5 +348,49 @@ export const anilistProvider = {
         items: grouped[dayIndex],
       })),
     };
+  },
+
+  async getRandomByGenres(
+    genres: string[],
+    match: 'all' | 'any',
+    lang: ProviderLang
+  ): Promise<{ anime: AnimeSummary | null }> {
+    const effectiveGenres =
+      genres.length === 0
+        ? []
+        : match === 'any'
+          ? [genres[Math.floor(Math.random() * genres.length)]]
+          : genres;
+
+    const randomPage = Math.floor(Math.random() * 3) + 1;
+    const query = `
+      query ($genres: [String], $page: Int) {
+        Page(page: $page, perPage: 30) {
+          media(type: ANIME, isAdult: false, genre_in: $genres, sort: POPULARITY_DESC) {
+            id
+            title { romaji english }
+            coverImage { extraLarge large }
+            format
+            episodes
+            averageScore
+          }
+        }
+      }
+    `;
+
+    const fetchPage = async (page: number) =>
+      queryAniList<{ Page: { media: AniListMedia[] } }>(query, {
+        genres: effectiveGenres.length > 0 ? effectiveGenres : undefined,
+        page,
+      });
+
+    let data = await fetchPage(randomPage);
+    if (!data.Page.media.length && randomPage > 1) {
+      data = await fetchPage(1);
+    }
+    const pool = data.Page.media;
+    if (!pool.length) return { anime: null };
+    const picked = pool[Math.floor(Math.random() * pool.length)];
+    return { anime: mapMedia(picked, lang) };
   },
 };
