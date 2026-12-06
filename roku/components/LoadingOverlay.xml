@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<component name="LoadingOverlay" extends="Group">
+  <interface>
+    <field id="message" type="string" value="Cargando..." onChange="onMessageChange" />
+  </interface>
+  <script type="text/brightscript" uri="pkg:/components/LoadingOverlay.brs" />
+  <children>
+    <Rectangle width="1920" height="1080" color="0x0B0D12CC" />
+    <Label
+      id="brandLabel"
+      translation="[0, 430]"
+      width="1920"
+      horizAlign="center"
+      text="ECHADO TV"
+      color="0xF47521FF"
+      font="font:LargeBoldSystemFont"
+    />
+    <BusySpinner
+      id="spinner"
+      translation="[928, 505]"
+    />
+    <Label
+      id="msgLabel"
+      translation="[0, 590]"
+      width="1920"
+      horizAlign="center"
+      text="Cargando..."
+      color="0xF3F4F6FF"
+      font="font:SmallSystemFont"
+    />
+  </children>
+</component>

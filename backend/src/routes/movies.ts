@@ -33,4 +33,22 @@ export async function registerMovieRoutes(app: FastifyInstance): Promise<void> {
       return reply.code(502).send({ error: 'Failed to load movie servers' });
     }
   });
+
+  app.get<{ Querystring: { url?: string } }>('/api/v1/movies/roku/stream', async (req, reply) => {
+    const url = req.query.url?.trim();
+    if (!url) return reply.code(400).send({ error: 'Query parameter "url" is required' });
+    try {
+      const { sources } = await peliApiProvider.getServers(url);
+      const direct = sources.find((s) => s.isM3U8 || s.url.endsWith('.mp4'));
+      if (direct) {
+        return { url: direct.url, streamFormat: direct.isM3U8 ? 'hls' : 'mp4' };
+      }
+      return reply.code(404).send({
+        error: 'Esta película solo tiene servidores web embebidos (sin stream HLS/MP4 directo para Roku).',
+      });
+    } catch (err) {
+      app.log.error(err);
+      return reply.code(502).send({ error: 'Failed to resolve movie stream for Roku' });
+    }
+  });
 }
