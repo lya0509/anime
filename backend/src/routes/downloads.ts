@@ -3,6 +3,8 @@ import { createReadStream, existsSync } from 'node:fs';
 import { basename } from 'node:path';
 import { config } from '../config.ts';
 import { downloadWorker } from '../services/downloadWorker.ts';
+import { anime1vProvider } from '../providers/anime1v.ts';
+import { anilistProvider } from '../providers/anilist.ts';
 
 async function resolveDirectMediaUrl(urls: string[]): Promise<string | null> {
   const direct = urls.find((u) => u.includes('.m3u8') || u.endsWith('.mp4'));
@@ -41,7 +43,29 @@ export async function registerDownloadRoutes(app: FastifyInstance): Promise<void
       return reply.code(400).send({ error: 'animeId, episodeId and hlsUrl/candidateUrls are required' });
     }
 
-    const resolvedUrl = await resolveDirectMediaUrl(allUrls);
+    let resolvedUrl = await resolveDirectMediaUrl(allUrls);
+    if (!resolvedUrl) {
+      // Fallback: resolve direct HLS/MP4 via TioAnime using Romaji or display title
+      let lookupTitle = title || animeId;
+      if (animeId.startsWith('anilist-')) {
+        try {
+          const detail = (await anilistProvider.getDetail(
+            Number(animeId.replace('anilist-', '')),
+            'en'
+          )) as { romajiTitle?: string; title?: string };
+          lookupTitle = detail.romajiTitle || detail.title || lookupTitle;
+        } catch {
+          // keep title
+        }
+      }
+      const tio = await anime1vProvider.resolveDirectStreamForRokuAndMp4(
+        lookupTitle,
+        Number(episodeNumber) || 1
+      );
+      if (tio?.streamUrl) {
+        resolvedUrl = tio.streamUrl;
+      }
+    }
     if (!resolvedUrl) {
       return reply.code(422).send({
         error: 'No se pudo extraer un enlace directo .mp4/.m3u8 desde los servidores de este episodio.',

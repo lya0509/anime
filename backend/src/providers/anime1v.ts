@@ -175,4 +175,42 @@ export const anime1vProvider = {
       subtitles: [],
     };
   },
+
+  async resolveDirectStreamForRokuAndMp4(
+    title: string,
+    episodeNumber: number
+  ): Promise<{ streamUrl: string; proxiedHlsUrl: string; mediaType: string } | null> {
+    try {
+      const slug = title
+        .toLowerCase()
+        .replace(/[^a-z0-9\s-]/g, '')
+        .trim()
+        .replace(/\s+/g, '-');
+      const tioUrl = `https://tioanime.com/ver/${slug}-${episodeNumber}`;
+      const ep = await fetchJson<{
+        data?: { servers?: { sub?: EpisodeServerItem[] } };
+      }>(`/api/v1/anime/episode?url=${encodeURIComponent(tioUrl)}`, 10000);
+
+      const urls = (ep.data?.servers?.sub ?? []).map((s) => s.url).filter((u): u is string => Boolean(u));
+      if (!urls.length) return null;
+
+      const resolved = await fetchJson<{
+        success?: boolean;
+        streamUrl?: string;
+        mediaType?: string;
+      }>(`/api/v1/anime/resolve?urls=${encodeURIComponent(JSON.stringify(urls))}`, 20000);
+
+      if (!resolved.success || !resolved.streamUrl) return null;
+      const baseProxyUrl = `${config.publicUrl}/api/v1/proxy/hls`;
+      return {
+        streamUrl: resolved.streamUrl,
+        proxiedHlsUrl: resolved.streamUrl.includes('.m3u8')
+          ? buildProxyUrl(resolved.streamUrl, baseProxyUrl)
+          : resolved.streamUrl,
+        mediaType: resolved.mediaType ?? (resolved.streamUrl.includes('.m3u8') ? 'hls' : 'mp4'),
+      };
+    } catch {
+      return null;
+    }
+  },
 };
