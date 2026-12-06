@@ -1,8 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import {
   ArrowLeft,
+  Calendar,
   ChevronLeft,
   ChevronRight,
+  Clock,
   Download,
   Heart,
   Music,
@@ -12,13 +14,12 @@ import {
   VolumeX,
 } from 'lucide-react';
 import type {
-  AnimeDetail,
   AnimeSummary,
   Episode,
   EpisodeStreams,
   ProviderLang,
 } from '../../packages/shared/src/anime.ts';
-import { api } from './api/client.ts';
+import { api, type EnrichedAnimeDetail, type WeeklyScheduleDay } from './api/client.ts';
 import { ThemeProvider, useThemePrefs } from './context/ThemeContext.tsx';
 import { ThemeStudio } from './components/ThemeStudio.tsx';
 import { VideoPlayer } from './components/VideoPlayer.tsx';
@@ -67,6 +68,9 @@ function EchadoApp() {
   const [activeCategory, setActiveCategory] = useState<string>('ALL');
   const [categoryResults, setCategoryResults] = useState<AnimeSummary[] | null>(null);
   const [showFavoritesView, setShowFavoritesView] = useState(false);
+  const [showScheduleView, setShowScheduleView] = useState(false);
+  const [scheduleDays, setScheduleDays] = useState<WeeklyScheduleDay[]>([]);
+  const [activeDayIdx, setActiveDayIdx] = useState<number>(new Date().getDay());
   const [favorites, setFavorites] = useState<AnimeSummary[]>(() => {
     try {
       const saved = localStorage.getItem('echado_favorites_v1');
@@ -81,7 +85,7 @@ function EchadoApp() {
   const [searchResults, setSearchResults] = useState<AnimeSummary[] | null>(null);
   const [formatFilter, setFormatFilter] = useState<'ALL' | 'TV' | 'MOVIE' | 'OVA'>('ALL');
 
-  const [selectedAnime, setSelectedAnime] = useState<AnimeDetail | null>(null);
+  const [selectedAnime, setSelectedAnime] = useState<EnrichedAnimeDetail | null>(null);
   const [episodes, setEpisodes] = useState<Episode[]>([]);
   const [activeEpisode, setActiveEpisode] = useState<Episode | null>(null);
   const [streams, setStreams] = useState<EpisodeStreams | null>(null);
@@ -158,9 +162,26 @@ function EchadoApp() {
     setSearchResults(null);
     setCategoryResults(null);
     setShowFavoritesView(false);
+    setShowScheduleView(false);
     setActiveCategory('ALL');
     setSearchQuery('');
     setStreamError(null);
+  };
+
+  const openSchedule = async () => {
+    setSelectedAnime(null);
+    setSearchResults(null);
+    setShowFavoritesView(false);
+    setShowScheduleView(true);
+    if (scheduleDays.length === 0) {
+      setLoading(true);
+      try {
+        const data = await api.getSchedule(lang);
+        setScheduleDays(data.days);
+      } finally {
+        setLoading(false);
+      }
+    }
   };
 
   const selectCategory = async (categoryId: string) => {
@@ -341,10 +362,18 @@ function EchadoApp() {
           )}
 
           <button
+            className={showScheduleView ? 'btn-primary' : 'btn-secondary'}
+            onClick={openSchedule}
+          >
+            <Calendar size={16} /> Semanal
+          </button>
+
+          <button
             className={showFavoritesView ? 'btn-primary' : 'btn-secondary'}
             onClick={() => {
               setSelectedAnime(null);
               setSearchResults(null);
+              setShowScheduleView(false);
               setShowFavoritesView((v) => !v);
             }}
           >
@@ -427,7 +456,60 @@ function EchadoApp() {
                       </div>
                     )}
                   </>
-                ) : (
+                ) : showScheduleView ? (
+          <div>
+            <div className="top-action-bar">
+              <button className="btn-secondary" onClick={goHome}>
+                <ArrowLeft size={16} /> Volver al inicio
+              </button>
+              <h2 className="section-title" style={{ marginBottom: 0 }}>
+                Calendario Semanal de Emisión
+              </h2>
+            </div>
+
+            <div className="categories-bar">
+              {scheduleDays.map((d) => (
+                <button
+                  key={d.dayIndex}
+                  className={`category-pill ${activeDayIdx === d.dayIndex ? 'active' : ''}`}
+                  onClick={() => setActiveDayIdx(d.dayIndex)}
+                >
+                  {d.dayName} ({d.items.length})
+                </button>
+              ))}
+            </div>
+
+            {loading ? (
+              <p style={{ color: 'var(--text-muted)' }}>Cargando calendario semanal...</p>
+            ) : (
+              <div className="anime-grid">
+                {(scheduleDays.find((d) => d.dayIndex === activeDayIdx)?.items ?? []).map(
+                  (anime) => (
+                    <article
+                      key={`${anime.id}-${anime.episode}`}
+                      className="anime-card"
+                      onClick={() => openAnime(anime)}
+                    >
+                      <img src={anime.poster} alt={anime.title} loading="lazy" />
+                      <div className="anime-card-body">
+                        <div className="anime-card-title">{anime.title}</div>
+                        <div className="anime-card-meta">
+                          <span>Ep. {anime.episode}</span>
+                          <span>
+                            {new Date(anime.airingAt * 1000).toLocaleTimeString([], {
+                              hour: '2-digit',
+                              minute: '2-digit',
+                            })}
+                          </span>
+                        </div>
+                      </div>
+                    </article>
+                  )
+                )}
+              </div>
+            )}
+          </div>
+        ) : (
                   <div className="video-wrapper video-placeholder">
                     <img src={selectedAnime.poster} alt={selectedAnime.title} className="placeholder-bg" />
                     <div className="placeholder-overlay">
@@ -440,6 +522,25 @@ function EchadoApp() {
                 <h2 style={{ marginTop: '1rem' }}>
                   {selectedAnime.title} {activeEpisode ? `— Ep. ${activeEpisode.number}` : ''}
                 </h2>
+                <div className="status-row">
+                  <span className={`status-badge status-${selectedAnime.status.toLowerCase()}`}>
+                    {selectedAnime.status === 'RELEASING'
+                      ? 'En emisión'
+                      : selectedAnime.status === 'FINISHED'
+                        ? 'Finalizado'
+                        : selectedAnime.status === 'NOT_YET_RELEASED'
+                          ? 'Próximamente'
+                          : selectedAnime.status}
+                  </span>
+                  {selectedAnime.year && <span className="status-meta">{selectedAnime.year}</span>}
+                  {selectedAnime.nextAiringEpisode && (
+                    <span className="status-countdown">
+                      <Clock size={14} /> Próximo Ep. {selectedAnime.nextAiringEpisode.episode} en{' '}
+                      {Math.floor(selectedAnime.nextAiringEpisode.timeUntilAiring / 86400)}d{' '}
+                      {Math.floor((selectedAnime.nextAiringEpisode.timeUntilAiring % 86400) / 3600)}h
+                    </span>
+                  )}
+                </div>
                 <div className="genre-chips">
                   {selectedAnime.genres?.map((g) => (
                     <span key={g} className="genre-chip">
@@ -450,6 +551,65 @@ function EchadoApp() {
                 <p style={{ color: 'var(--text-muted)', marginTop: '0.75rem', lineHeight: 1.6 }}>
                   {selectedAnime.synopsis || 'Sin sinopsis disponible.'}
                 </p>
+
+                {selectedAnime.relations && selectedAnime.relations.length > 0 && (
+                  <div className="franchise-section">
+                    {(() => {
+                      const timeline = selectedAnime.relations.filter((r) =>
+                        ['PREQUEL', 'SEQUEL'].includes(r.relationType)
+                      );
+                      const ovasMovies = selectedAnime.relations.filter(
+                        (r) =>
+                          ['SIDE_STORY', 'SUMMARY'].includes(r.relationType) ||
+                          ['OVA', 'MOVIE', 'SPECIAL'].includes(r.format)
+                      );
+                      const universe = selectedAnime.relations.filter((r) =>
+                        ['ALTERNATIVE', 'SPIN_OFF', 'PARENT'].includes(r.relationType)
+                      );
+
+                      const renderGroup = (heading: string, items: typeof selectedAnime.relations) =>
+                        items && items.length > 0 ? (
+                          <div className="relation-group">
+                            <h3>{heading}</h3>
+                            <div className="relation-row">
+                              {items.map((rel) => (
+                                <button
+                                  key={`${rel.id}-${rel.relationType}`}
+                                  className="relation-card"
+                                  onClick={() =>
+                                    openAnime({
+                                      id: rel.id,
+                                      title: rel.title,
+                                      poster: rel.poster,
+                                      type: rel.format,
+                                      provider: 'animeflv',
+                                      lang,
+                                    })
+                                  }
+                                >
+                                  {rel.poster && <img src={rel.poster} alt={rel.title} />}
+                                  <div className="relation-info">
+                                    <span className="relation-tag">
+                                      {rel.year ?? '—'} · {rel.format}
+                                    </span>
+                                    <span className="relation-title">{rel.title}</span>
+                                  </div>
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+                        ) : null;
+
+                      return (
+                        <>
+                          {renderGroup('Línea de Tiempo (Temporadas)', timeline)}
+                          {renderGroup('OVAs y Películas', ovasMovies)}
+                          {renderGroup('Mismo Universo / Versiones Alternativas', universe)}
+                        </>
+                      );
+                    })()}
+                  </div>
+                )}
               </div>
 
               <aside className="episodes-panel">
@@ -465,6 +625,59 @@ function EchadoApp() {
                 ))}
               </aside>
             </div>
+          </div>
+        ) : showScheduleView ? (
+          <div>
+            <div className="top-action-bar">
+              <button className="btn-secondary" onClick={goHome}>
+                <ArrowLeft size={16} /> Volver al inicio
+              </button>
+              <h2 className="section-title" style={{ marginBottom: 0 }}>
+                Calendario Semanal de Emisión
+              </h2>
+            </div>
+
+            <div className="categories-bar">
+              {scheduleDays.map((d) => (
+                <button
+                  key={d.dayIndex}
+                  className={`category-pill ${activeDayIdx === d.dayIndex ? 'active' : ''}`}
+                  onClick={() => setActiveDayIdx(d.dayIndex)}
+                >
+                  {d.dayName} ({d.items.length})
+                </button>
+              ))}
+            </div>
+
+            {loading ? (
+              <p style={{ color: 'var(--text-muted)' }}>Cargando calendario semanal...</p>
+            ) : (
+              <div className="anime-grid">
+                {(scheduleDays.find((d) => d.dayIndex === activeDayIdx)?.items ?? []).map(
+                  (anime) => (
+                    <article
+                      key={`${anime.id}-${anime.episode}`}
+                      className="anime-card"
+                      onClick={() => openAnime(anime)}
+                    >
+                      <img src={anime.poster} alt={anime.title} loading="lazy" />
+                      <div className="anime-card-body">
+                        <div className="anime-card-title">{anime.title}</div>
+                        <div className="anime-card-meta">
+                          <span>Ep. {anime.episode}</span>
+                          <span>
+                            {new Date(anime.airingAt * 1000).toLocaleTimeString([], {
+                              hour: '2-digit',
+                              minute: '2-digit',
+                            })}
+                          </span>
+                        </div>
+                      </div>
+                    </article>
+                  )
+                )}
+              </div>
+            )}
           </div>
         ) : (
           <>
@@ -584,7 +797,60 @@ function EchadoApp() {
               <p style={{ color: 'var(--text-muted)' }}>Cargando catálogo...</p>
             ) : displayList.length === 0 ? (
               <p style={{ color: 'var(--text-muted)' }}>No se encontraron resultados.</p>
+            ) : showScheduleView ? (
+          <div>
+            <div className="top-action-bar">
+              <button className="btn-secondary" onClick={goHome}>
+                <ArrowLeft size={16} /> Volver al inicio
+              </button>
+              <h2 className="section-title" style={{ marginBottom: 0 }}>
+                Calendario Semanal de Emisión
+              </h2>
+            </div>
+
+            <div className="categories-bar">
+              {scheduleDays.map((d) => (
+                <button
+                  key={d.dayIndex}
+                  className={`category-pill ${activeDayIdx === d.dayIndex ? 'active' : ''}`}
+                  onClick={() => setActiveDayIdx(d.dayIndex)}
+                >
+                  {d.dayName} ({d.items.length})
+                </button>
+              ))}
+            </div>
+
+            {loading ? (
+              <p style={{ color: 'var(--text-muted)' }}>Cargando calendario semanal...</p>
             ) : (
+              <div className="anime-grid">
+                {(scheduleDays.find((d) => d.dayIndex === activeDayIdx)?.items ?? []).map(
+                  (anime) => (
+                    <article
+                      key={`${anime.id}-${anime.episode}`}
+                      className="anime-card"
+                      onClick={() => openAnime(anime)}
+                    >
+                      <img src={anime.poster} alt={anime.title} loading="lazy" />
+                      <div className="anime-card-body">
+                        <div className="anime-card-title">{anime.title}</div>
+                        <div className="anime-card-meta">
+                          <span>Ep. {anime.episode}</span>
+                          <span>
+                            {new Date(anime.airingAt * 1000).toLocaleTimeString([], {
+                              hour: '2-digit',
+                              minute: '2-digit',
+                            })}
+                          </span>
+                        </div>
+                      </div>
+                    </article>
+                  )
+                )}
+              </div>
+            )}
+          </div>
+        ) : (
               <div className="anime-grid">
                 {displayList.map((anime) => (
                   <article key={anime.id} className="anime-card" onClick={() => openAnime(anime)}>

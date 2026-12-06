@@ -167,7 +167,7 @@ export const anilistProvider = {
     };
   },
 
-  async getDetail(anilistNumericId: number, lang: ProviderLang): Promise<AnimeDetail> {
+  async getDetail(anilistNumericId: number, lang: ProviderLang) {
     const query = `
       query ($id: Int) {
         Media(id: $id, type: ANIME) {
@@ -182,13 +182,61 @@ export const anilistProvider = {
           genres
           status
           seasonYear
+          nextAiringEpisode {
+            episode
+            timeUntilAiring
+            airingAt
+          }
+          relations {
+            edges {
+              relationType
+              node {
+                id
+                type
+                format
+                seasonYear
+                title { romaji english }
+                coverImage { large }
+              }
+            }
+          }
         }
       }
     `;
-    const data = await queryAniList<{ Media: AniListMedia }>(query, { id: anilistNumericId });
+    const data = await queryAniList<{
+      Media: AniListMedia & {
+        nextAiringEpisode?: { episode: number; timeUntilAiring: number; airingAt: number } | null;
+        relations?: {
+          edges: Array<{
+            relationType: string;
+            node: {
+              id: number;
+              type: string;
+              format?: string | null;
+              seasonYear?: number | null;
+              title: { romaji?: string; english?: string };
+              coverImage?: { large?: string };
+            };
+          }>;
+        };
+      };
+    }>(query, { id: anilistNumericId });
     const m = data.Media;
     const rawSynopsis = stripHtml(m.description);
     const synopsis = lang === 'es' ? await translateToSpanish(rawSynopsis) : rawSynopsis;
+
+    const relations = (m.relations?.edges ?? [])
+      .filter((e) => e.node?.type === 'ANIME')
+      .map((e) => ({
+        id: `anilist-${e.node.id}`,
+        title: e.node.title.english || e.node.title.romaji || `Anime #${e.node.id}`,
+        poster: e.node.coverImage?.large || '',
+        format: e.node.format || 'TV',
+        relationType: e.relationType,
+        year: e.node.seasonYear ?? null,
+      }))
+      .sort((a, b) => (a.year ?? 9999) - (b.year ?? 9999));
+
     return {
       ...mapMedia(m, lang),
       synopsis,
@@ -199,6 +247,83 @@ export const anilistProvider = {
       anilistId: m.id,
       tmdbId: null,
       romajiTitle: m.title.romaji || m.title.english || '',
-    } as AnimeDetail & { romajiTitle: string };
+      nextAiringEpisode: m.nextAiringEpisode ?? null,
+      relations,
+    };
+  },
+
+  async getWeeklySchedule(lang: ProviderLang) {
+    const nowSec = Math.floor(Date.now() / 1000);
+    const startOfWeek = nowSec - 86400;
+    const endOfWeek = nowSec + 6 * 86400;
+    const query = `
+      query ($start: Int, $end: Int) {
+        Page(page: 1, perPage: 50) {
+          airingSchedules(airingAt_greater: $start, airingAt_lesser: $end, sort: TIME) {
+            episode
+            airingAt
+            media {
+              id
+              isAdult
+              title { romaji english }
+              coverImage { large }
+              format
+              averageScore
+            }
+          }
+        }
+      }
+    `;
+    const data = await queryAniList<{
+      Page: {
+        airingSchedules: Array<{
+          episode: number;
+          airingAt: number;
+          media: AniListMedia & { isAdult?: boolean };
+        }>;
+      };
+    }>(query, { start: startOfWeek, end: endOfWeek });
+
+    const dayNames = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
+    const grouped: Record<
+      number,
+      Array<{
+        id: string;
+        title: string;
+        poster: string;
+        type: string;
+        episode: number;
+        airingAt: number;
+        rating: string | null;
+        provider: 'hianime' | 'animeflv';
+        lang: ProviderLang;
+      }>
+    > = { 0: [], 1: [], 2: [], 3: [], 4: [], 5: [], 6: [] };
+
+    for (const s of data.Page.airingSchedules) {
+      if (!s.media || s.media.isAdult) continue;
+      const dayIdx = new Date(s.airingAt * 1000).getDay();
+      grouped[dayIdx].push({
+        id: `anilist-${s.media.id}`,
+        title: s.media.title.english || s.media.title.romaji || `Anime #${s.media.id}`,
+        poster: s.media.coverImage?.large || '',
+        type: s.media.format ?? 'TV',
+        episode: s.episode,
+        airingAt: s.airingAt,
+        rating: s.media.averageScore ? `${(s.media.averageScore / 10).toFixed(1)} ★` : null,
+        provider: lang === 'es' ? 'animeflv' : 'hianime',
+        lang,
+      });
+    }
+
+    // Order Monday (1) -> Sunday (0)
+    const order = [1, 2, 3, 4, 5, 6, 0];
+    return {
+      days: order.map((dayIndex) => ({
+        dayIndex,
+        dayName: dayNames[dayIndex],
+        items: grouped[dayIndex],
+      })),
+    };
   },
 };

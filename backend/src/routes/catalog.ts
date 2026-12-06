@@ -74,6 +74,19 @@ export async function registerCatalogRoutes(app: FastifyInstance): Promise<void>
     }
   );
 
+  app.get<{ Querystring: { lang?: string } }>(
+    '/api/v1/catalog/schedule',
+    async (req, reply) => {
+      const lang = req.query.lang === 'es' ? 'es' : 'en';
+      try {
+        return await anilistProvider.getWeeklySchedule(lang);
+      } catch (err) {
+        app.log.error(err);
+        return reply.code(502).send({ error: 'Failed to load weekly schedule' });
+      }
+    }
+  );
+
   app.get<{ Params: { id: string }; Querystring: { lang?: string } }>(
     '/api/v1/catalog/anime/:id',
     async (req, reply) => {

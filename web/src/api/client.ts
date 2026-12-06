@@ -24,6 +24,26 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return (await res.json()) as T;
 }
 
+export interface AnimeRelation {
+  id: string;
+  title: string;
+  poster: string;
+  format: string;
+  relationType: string;
+  year: number | null;
+}
+
+export interface EnrichedAnimeDetail extends AnimeDetail {
+  nextAiringEpisode?: { episode: number; timeUntilAiring: number; airingAt: number } | null;
+  relations?: AnimeRelation[];
+}
+
+export interface WeeklyScheduleDay {
+  dayIndex: number;
+  dayName: string;
+  items: Array<AnimeSummary & { episode: number; airingAt: number }>;
+}
+
 export const api = {
   getTrending(lang: ProviderLang) {
     return request<{ spotlight: AnimeSummary[]; trending: AnimeSummary[] }>(
@@ -46,7 +66,11 @@ export const api = {
   },
 
   getDetail(id: string, lang: ProviderLang) {
-    return request<AnimeDetail>(`/catalog/anime/${encodeURIComponent(id)}?lang=${lang}`);
+    return request<EnrichedAnimeDetail>(`/catalog/anime/${encodeURIComponent(id)}?lang=${lang}`);
+  },
+
+  getSchedule(lang: ProviderLang) {
+    return request<{ days: WeeklyScheduleDay[] }>(`/catalog/schedule?lang=${lang}`);
   },
 
   getEpisodes(id: string, lang: ProviderLang) {
