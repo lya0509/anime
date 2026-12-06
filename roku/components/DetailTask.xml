@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<component name="DetailTask" extends="Task">
+  <interface>
+    <field id="bffUrl" type="string" />
+    <field id="animeId" type="string" />
+    <field id="detailTitle" type="string" />
+    <field id="detailPoster" type="string" />
+    <field id="detailMeta" type="string" />
+    <field id="detailSynopsis" type="string" />
+    <field id="episodesContent" type="node" />
+    <field id="done" type="boolean" value="false" />
+  </interface>
+  <script type="text/brightscript" uri="pkg:/components/DetailTask.brs" />
+</component>

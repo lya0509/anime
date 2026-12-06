@@ -3,37 +3,114 @@
   <script type="text/brightscript" uri="pkg:/components/MainScene.brs" />
   <children>
     <Rectangle id="bg" width="1920" height="1080" color="0x0B0D12FF" />
+
+    <!-- Top Header + D-Pad Nav Bar -->
     <Label
       id="headerTitle"
-      translation="[80, 48]"
+      translation="[80, 38]"
       text="ECHADO ANIME — TV"
       color="0xF47521FF"
       font="font:LargeBoldSystemFont"
     />
     <Label
       id="statusLabel"
-      translation="[80, 108]"
-      text="Conectando al BFF..."
+      translation="[80, 92]"
+      width="1760"
+      text="Usa Arriba/Abajo para navegar el menú y OK para seleccionar"
       color="0x9CA3AFFF"
-      font="font:SmallSystemFont"
+      font="font:SmallestSystemFont"
     />
+
+    <LayoutGroup
+      id="navBar"
+      translation="[680, 42]"
+      layoutDirection="horiz"
+      itemSpacings="[24]"
+    >
+      <Label id="nav0" text="Tendencias" color="0xF47521FF" font="font:SmallBoldSystemFont" />
+      <Label id="nav1" text="Buscar" color="0x9CA3AFFF" font="font:SmallBoldSystemFont" />
+      <Label id="nav2" text="Acción" color="0x9CA3AFFF" font="font:SmallBoldSystemFont" />
+      <Label id="nav3" text="Aleatorio" color="0x9CA3AFFF" font="font:SmallBoldSystemFont" />
+      <Label id="nav4" text="Semanal" color="0x9CA3AFFF" font="font:SmallBoldSystemFont" />
+      <Label id="nav5" text="Películas" color="0x9CA3AFFF" font="font:SmallBoldSystemFont" />
+    </LayoutGroup>
+
+    <!-- Catalog RowList -->
     <RowList
       id="catalogRowList"
-      translation="[80, 170]"
+      translation="[80, 150]"
       itemComponentName="AnimeCardItem"
       numRows="2"
-      itemSize="[1760, 360]"
+      itemSize="[1760, 380]"
       rowItemSize="[[220, 320]]"
       rowItemSpacing="[[24, 0]]"
       showRowLabel="[true]"
       rowLabelColor="0xF3F4F6FF"
       focusBitmapBlendColor="0xF47521FF"
     />
+
+    <!-- Detail Screen (Poster + Spanish Synopsis + Episode Selector) -->
+    <Group id="detailGroup" visible="false">
+      <Rectangle width="1920" height="1080" color="0x0B0D12F2" />
+      <Poster
+        id="detailPoster"
+        translation="[80, 110]"
+        width="340"
+        height="490"
+        loadDisplayMode="scaleToFill"
+      />
+      <Label
+        id="detailTitle"
+        translation="[460, 110]"
+        width="1360"
+        color="0xFFFFFFFF"
+        font="font:LargeBoldSystemFont"
+        wrap="true"
+        numLines="2"
+      />
+      <Label
+        id="detailMeta"
+        translation="[460, 210]"
+        width="1360"
+        color="0xF47521FF"
+        font="font:SmallBoldSystemFont"
+      />
+      <Label
+        id="detailSynopsis"
+        translation="[460, 260]"
+        width="1360"
+        height="250"
+        color="0xD1D5DBFF"
+        font="font:SmallSystemFont"
+        wrap="true"
+        numLines="7"
+      />
+      <Label
+        id="episodesHeading"
+        translation="[460, 530]"
+        text="Selecciona un episodio (OK para reproducir · Back para volver):"
+        color="0xF3F4F6FF"
+        font="font:SmallBoldSystemFont"
+      />
+      <LabelList
+        id="episodeList"
+        translation="[460, 580]"
+        itemSize="[520, 56]"
+        numRows="7"
+        color="0xD1D5DBFF"
+        focusedColor="0xF47521FF"
+      />
+    </Group>
+
+    <!-- Fullscreen HLS Video Player -->
     <Video
       id="videoPlayer"
       width="1920"
       height="1080"
       visible="false"
     />
+
+    <!-- Loading Overlay -->
+    <LoadingOverlay id="loadingOverlay" visible="false" />
   </children>
 </component>

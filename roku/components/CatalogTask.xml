@@ -2,7 +2,11 @@
 <component name="CatalogTask" extends="Task">
   <interface>
     <field id="bffUrl" type="string" />
+    <field id="endpoint" type="string" value="/catalog/trending?lang=es" />
+    <field id="rowTitle" type="string" value="Tendencias" />
+    <field id="mode" type="string" value="anime" />
     <field id="content" type="node" />
+    <field id="errorMsg" type="string" />
   </interface>
   <script type="text/brightscript" uri="pkg:/components/CatalogTask.brs" />
 </component>
