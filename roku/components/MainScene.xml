@@ -20,7 +20,7 @@
     <RowList
       id="catalogRowList"
       translation="[80, 170]"
-      itemComponentName="SimpleRowListItem"
+      itemComponentName="AnimeCardItem"
       numRows="2"
       itemSize="[1760, 360]"
       rowItemSize="[[220, 320]]"

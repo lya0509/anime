@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<component name="AnimeCardItem" extends="Group">
+  <interface>
+    <field id="itemContent" type="node" onChange="onContentChange" />
+    <field id="focusPercent" type="float" />
+  </interface>
+  <script type="text/brightscript" uri="pkg:/components/AnimeCardItem.brs" />
+  <children>
+    <Rectangle width="220" height="320" color="0x141821FF" />
+    <Poster
+      id="poster"
+      width="220"
+      height="268"
+      loadDisplayMode="scaleToFill"
+    />
+    <Label
+      id="title"
+      translation="[8, 274]"
+      width="204"
+      height="40"
+      color="0xF3F4F6FF"
+      font="font:SmallestSystemFont"
+      numLines="2"
+      wrap="true"
+    />
+  </children>
+</component>
