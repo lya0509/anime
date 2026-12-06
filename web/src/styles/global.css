@@ -863,57 +863,297 @@ body {
   font-size: 0.88rem;
 }
 
-/* Photorealistic Cinema Push-In Intro (Netflix / After Effects style) */
-.ae-cinema-intro {
-  background: #040507;
+/* After Effects Pro TV + Remote Motion Graphics */
+.ae-pro-splash {
+  background: radial-gradient(circle at 50% 42%, #131826 0%, #050609 72%);
   overflow: hidden;
-  cursor: default;
+  perspective: 1100px;
 }
 
-.ae-cinema-bg {
+.ae-pro-ambient {
   position: absolute;
-  inset: 0;
-  background-size: cover;
-  background-position: center;
+  width: 680px;
+  height: 360px;
+  border-radius: 50%;
+  background: radial-gradient(ellipse at center, var(--accent) 0%, transparent 68%);
+  filter: blur(70px);
   opacity: 0;
-  filter: brightness(0.18) contrast(1.15);
-  transform: scale(1);
-  animation: cinemaPushIn 3.6s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: aeProAmbient 3.6s cubic-bezier(0.22, 1, 0.36, 1) 0.9s forwards;
 }
 
-.ae-cinema-vignette {
+.ae-pro-stage {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1.4rem;
+  transform-style: preserve-3d;
+  animation: aeProCamera 4.2s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.ae-pro-splash.fade-out .ae-pro-stage {
+  transform: scale(1.32);
+  opacity: 0;
+  transition: transform 0.7s cubic-bezier(0.4, 0, 1, 1), opacity 0.65s ease;
+}
+
+.ae-pro-tv {
+  position: relative;
+  width: min(560px, 88vw);
+  aspect-ratio: 16 / 9;
+  padding: 10px;
+  border-radius: 18px;
+  background: linear-gradient(145deg, #252c3d 0%, #0d1017 60%, #1b2230 100%);
+  box-shadow:
+    0 30px 90px rgba(0, 0, 0, 0.85),
+    0 0 0 1px rgba(255, 255, 255, 0.08),
+    inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+
+.ae-pro-tv-screen {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  border-radius: 10px;
+  background: #06070b;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ae-pro-scanlines {
   position: absolute;
   inset: 0;
-  background: radial-gradient(circle at 50% 45%, transparent 30%, rgba(4, 5, 7, 0.85) 100%);
+  background: repeating-linear-gradient(
+    to bottom,
+    rgba(255, 255, 255, 0.025) 0px,
+    rgba(255, 255, 255, 0.025) 1px,
+    transparent 2px,
+    transparent 4px
+  );
+  pointer-events: none;
+  z-index: 4;
+}
+
+.ae-pro-crt-spark {
+  position: absolute;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 0 32px 12px var(--accent);
+  opacity: 0;
+  animation: aeProSpark 0.45s ease-out 0.85s forwards;
+}
+
+.ae-pro-crt-beam {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle at center, rgba(255, 255, 255, 0.9) 0%, var(--accent) 45%, #0b0d12 100%);
+  opacity: 0;
+  transform: scaleY(0.015) scaleX(0.05);
+  animation: aeProBeamOpen 0.85s cubic-bezier(0.16, 1, 0.3, 1) 1s forwards;
+}
+
+.ae-pro-sheen {
+  position: absolute;
+  top: -50%;
+  left: -70%;
+  width: 55%;
+  height: 220%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.14), transparent);
+  transform: rotate(22deg);
+  animation: aeProSheen 1.2s ease-in-out 1.85s forwards;
+  z-index: 5;
   pointer-events: none;
 }
 
-.ae-cinema-intro.fade-out .ae-cinema-bg {
-  transform: scale(1.24);
-  transition: transform 0.7s ease-in;
+.ae-pro-tv-led {
+  position: absolute;
+  bottom: 3px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 18px;
+  height: 3px;
+  border-radius: 999px;
+  background: #ef4444;
+  animation: aeProLed 0.3s ease 1s forwards;
 }
 
-@keyframes cinemaPushIn {
-  0% {
-    opacity: 0;
-    filter: brightness(0.15) contrast(1.2);
-    transform: scale(1);
-  }
-  18% {
-    opacity: 1;
-    filter: brightness(0.32) contrast(1.15);
-    transform: scale(1.02);
-  }
-  32% {
-    opacity: 1;
-    filter: brightness(1.18) contrast(1.08);
-    transform: scale(1.05);
-  }
-  100% {
-    opacity: 1;
-    filter: brightness(1) contrast(1.05);
-    transform: scale(1.15);
-  }
+.ae-pro-logo {
+  position: relative;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.ae-pro-wordmark {
+  display: flex;
+  gap: 0.12em;
+  font-size: clamp(2.2rem, 6vw, 3.8rem);
+  font-weight: 900;
+  color: #fff;
+  text-shadow: 0 0 28px rgba(244, 117, 33, 0.45);
+}
+
+.ae-pro-char {
+  display: inline-block;
+  opacity: 0;
+  transform: translateY(24px) scale(1.25);
+  filter: blur(8px);
+  animation: aeLetterIn 0.65s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.ae-pro-sub {
+  font-size: 0.85rem;
+  font-weight: 800;
+  letter-spacing: 0.62em;
+  color: var(--accent);
+  opacity: 0;
+  transform: translateY(8px);
+  animation: aeSubIn 0.65s cubic-bezier(0.16, 1, 0.3, 1) 1.9s forwards;
+}
+
+.ae-pro-underline {
+  width: 0;
+  height: 3px;
+  margin-top: 0.25rem;
+  border-radius: 999px;
+  background: linear-gradient(90deg, transparent, var(--accent), transparent);
+  animation: aeBarExpand 0.75s cubic-bezier(0.16, 1, 0.3, 1) 2.05s forwards;
+}
+
+.ae-pro-remote-wrap {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin-top: -0.25rem;
+  animation: aeProRemote 1.4s cubic-bezier(0.16, 1, 0.3, 1) 0.15s both;
+}
+
+.ae-pro-remote {
+  width: 44px;
+  height: 92px;
+  border-radius: 14px;
+  background: linear-gradient(160deg, #2b3346 0%, #11151f 100%);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: 0 16px 35px rgba(0, 0, 0, 0.7);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 10px 0;
+  gap: 10px;
+}
+
+.ae-pro-remote-power {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 12px var(--accent);
+  animation: aeProPowerPress 0.4s ease 0.65s;
+}
+
+.ae-pro-remote-dpad {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.18);
+}
+
+.ae-pro-remote-dots {
+  display: flex;
+  gap: 4px;
+}
+
+.ae-pro-remote-dots span {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.25);
+}
+
+.ae-pro-ir {
+  position: absolute;
+  top: -12px;
+  width: 26px;
+  height: 12px;
+  border-top: 2px solid var(--accent);
+  border-radius: 50% 50% 0 0;
+  opacity: 0;
+  animation: aeProIrWave 0.7s ease-out 0.68s forwards;
+}
+
+.ae-pro-ir.r2 {
+  width: 42px;
+  top: -20px;
+  animation-delay: 0.78s;
+}
+
+.ae-pro-ir.r3 {
+  width: 58px;
+  top: -28px;
+  animation-delay: 0.88s;
+}
+
+.ae-pro-tagline {
+  color: var(--text-muted);
+  font-size: 0.9rem;
+  letter-spacing: 0.08em;
+  opacity: 0;
+  animation: aeSubIn 0.8s ease 2.3s forwards;
+}
+
+@keyframes aeProCamera {
+  0% { transform: scale(0.92) translateY(14px); }
+  100% { transform: scale(1.03) translateY(0); }
+}
+
+@keyframes aeProAmbient {
+  0% { opacity: 0; transform: scale(0.6); }
+  35% { opacity: 0.34; transform: scale(1.05); }
+  100% { opacity: 0.2; transform: scale(1); }
+}
+
+@keyframes aeProRemote {
+  0% { opacity: 0; transform: translateY(34px) rotateX(18deg); }
+  100% { opacity: 1; transform: translateY(0) rotateX(0deg); }
+}
+
+@keyframes aeProPowerPress {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(0.72); box-shadow: 0 0 22px 4px var(--accent); }
+}
+
+@keyframes aeProIrWave {
+  0% { opacity: 0; transform: translateY(6px) scale(0.7); }
+  45% { opacity: 1; }
+  100% { opacity: 0; transform: translateY(-16px) scale(1.2); }
+}
+
+@keyframes aeProSpark {
+  0% { opacity: 0; transform: scale(0.2); }
+  50% { opacity: 1; transform: scale(1.4); }
+  100% { opacity: 0; transform: scale(0.1); }
+}
+
+@keyframes aeProBeamOpen {
+  0% { opacity: 0; transform: scaleY(0.012) scaleX(0.05); }
+  35% { opacity: 0.95; transform: scaleY(0.025) scaleX(1); }
+  100% { opacity: 0.14; transform: scaleY(1) scaleX(1); }
+}
+
+@keyframes aeProSheen {
+  to { left: 145%; }
+}
+
+@keyframes aeProLed {
+  to { background: #34d399; box-shadow: 0 0 10px #34d399; }
 }
 
 @keyframes handPress {
