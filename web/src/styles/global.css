@@ -744,6 +744,125 @@ body {
   color: #f87171;
 }
 
+/* After Effects Kinetic Intro */
+.ae-intro {
+  background: #050608;
+  overflow: hidden;
+  cursor: default;
+}
+
+.ae-crt-line {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: #fff;
+  box-shadow: 0 0 28px 6px var(--accent);
+  transform: scaleX(0);
+  opacity: 0;
+  animation: aeBeam 0.7s cubic-bezier(0.22, 1, 0.36, 1) 0.1s forwards;
+}
+
+.ae-flare {
+  position: absolute;
+  width: 520px;
+  height: 120px;
+  background: radial-gradient(ellipse at center, var(--accent) 0%, transparent 70%);
+  opacity: 0;
+  filter: blur(36px);
+  animation: aeFlare 2.4s ease-out 0.45s forwards;
+}
+
+.ae-stage {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.55rem;
+}
+
+.ae-wordmark {
+  display: flex;
+  gap: 0.14em;
+  font-size: clamp(2.8rem, 7vw, 4.8rem);
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  color: #fff;
+}
+
+.ae-letter {
+  display: inline-block;
+  opacity: 0;
+  transform: translateY(28px) scale(1.18);
+  filter: blur(10px);
+  animation: aeLetterIn 0.75s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.ae-sub {
+  font-size: 0.95rem;
+  font-weight: 700;
+  letter-spacing: 0.65em;
+  color: var(--accent);
+  opacity: 0;
+  transform: translateY(10px);
+  animation: aeSubIn 0.8s cubic-bezier(0.16, 1, 0.3, 1) 1.25s forwards;
+}
+
+.ae-bar {
+  width: 0;
+  height: 3px;
+  margin-top: 0.4rem;
+  border-radius: 999px;
+  background: linear-gradient(90deg, transparent, var(--accent), transparent);
+  animation: aeBarExpand 0.9s cubic-bezier(0.16, 1, 0.3, 1) 1.45s forwards;
+}
+
+@keyframes aeBeam {
+  0% { opacity: 0; transform: scaleX(0); }
+  45% { opacity: 1; transform: scaleX(1); }
+  100% { opacity: 0; transform: scaleX(1.1) scaleY(6); }
+}
+
+@keyframes aeFlare {
+  0% { opacity: 0; transform: scale(0.6); }
+  40% { opacity: 0.38; transform: scale(1.1); }
+  100% { opacity: 0.14; transform: scale(1); }
+}
+
+@keyframes aeLetterIn {
+  to { opacity: 1; transform: translateY(0) scale(1); filter: blur(0); }
+}
+
+@keyframes aeSubIn {
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes aeBarExpand {
+  to { width: 220px; }
+}
+
+/* Download Progress Box */
+.download-progress-box {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 0.85rem 1rem;
+  margin-bottom: 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.download-progress-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+  font-size: 0.88rem;
+}
+
 @keyframes handPress {
   0% { transform: translateY(18px); opacity: 0; }
   40% { transform: translateY(0); opacity: 1; }

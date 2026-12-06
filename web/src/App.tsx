@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import type {
   AnimeSummary,
+  DownloadJob,
   Episode,
   EpisodeStreams,
   ProviderLang,
@@ -130,6 +131,7 @@ function EchadoApp() {
   const [activeSourceIdx, setActiveSourceIdx] = useState(0);
   const [streamError, setStreamError] = useState<string | null>(null);
   const [downloadMsg, setDownloadMsg] = useState<string | null>(null);
+  const [activeDownload, setActiveDownload] = useState<DownloadJob | null>(null);
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
@@ -393,9 +395,27 @@ function EchadoApp() {
     setDownloadMsg(`Tema y fondo actualizados a "${anime.title}"`);
   };
 
+  // Poll active MP4 download progress every 2s until completed or failed
+  useEffect(() => {
+    if (!activeDownload || activeDownload.status === 'completed' || activeDownload.status === 'failed') {
+      return;
+    }
+    const timer = window.setInterval(async () => {
+      try {
+        const { items } = await api.listDownloads();
+        const found = items.find((j) => j.id === activeDownload.id);
+        if (found) setActiveDownload(found);
+      } catch {
+        // ignore transient poll error
+      }
+    }, 2000);
+    return () => window.clearInterval(timer);
+  }, [activeDownload]);
+
   const triggerDownload = async () => {
     if (!selectedAnime || !activeEpisode || !streams?.sources.length) return;
     setDownloadMsg('Resolviendo enlace directo MP4/HLS en servidores...');
+    setActiveDownload(null);
     try {
       const job = await api.requestDownload({
         animeId: selectedAnime.id,
@@ -404,7 +424,8 @@ function EchadoApp() {
         title: selectedAnime.title,
         candidateUrls: streams.sources.map((s) => s.url),
       });
-      setDownloadMsg(`Descarga MP4 iniciada (ID: ${job.id.slice(0, 8)}). Remuxando con FFmpeg...`);
+      setDownloadMsg(null);
+      setActiveDownload(job);
     } catch (err) {
       setDownloadMsg(
         (err as Error).message.includes('422')
@@ -566,6 +587,36 @@ function EchadoApp() {
               <p style={{ color: 'var(--accent)', marginBottom: '0.75rem', fontWeight: 600 }}>
                 {downloadMsg}
               </p>
+            )}
+
+            {activeDownload && (
+              <div className="download-progress-box">
+                <div className="download-progress-header">
+                  <strong>
+                    {activeDownload.status === 'completed'
+                      ? `Listo para guardar: ${activeDownload.title} Ep. ${activeDownload.episodeNumber}`
+                      : activeDownload.status === 'failed'
+                        ? `Error en descarga: ${activeDownload.error ?? 'FFmpeg falló'}`
+                        : `Preparando MP4 (${activeDownload.progressPercent}%)...`}
+                  </strong>
+                  {activeDownload.status === 'completed' && (
+                    <a
+                      href={api.getDownloadFileUrl(activeDownload.id)}
+                      download
+                      className="btn-primary"
+                      style={{ textDecoration: 'none', padding: '0.4rem 0.9rem', fontSize: '0.84rem' }}
+                    >
+                      <Download size={15} /> Guardar MP4 en mi PC
+                    </a>
+                  )}
+                </div>
+                <div className="progress-track" style={{ height: '6px', borderRadius: '999px', overflow: 'hidden' }}>
+                  <div
+                    className="progress-fill"
+                    style={{ width: `${activeDownload.progressPercent}%`, transition: 'width 0.4s ease' }}
+                  />
+                </div>
+              </div>
             )}
 
             <div className="player-layout">
