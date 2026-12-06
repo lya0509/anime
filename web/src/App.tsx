@@ -76,7 +76,7 @@ const CATEGORIES = [
 
 function EchadoApp() {
   const { prefs, updatePrefs, isBgmPlaying, toggleBgm } = useThemePrefs();
-  const [showIntro, setShowIntro] = useState(() => !sessionStorage.getItem('echado_intro_seen'));
+  const [showIntro, setShowIntro] = useState(true);
   const [lang, setLang] = useState<ProviderLang>('es');
   const [studioOpen, setStudioOpen] = useState(false);
 
@@ -90,6 +90,7 @@ function EchadoApp() {
   const [showCategoriesView, setShowCategoriesView] = useState(false);
   const [randomGenres, setRandomGenres] = useState<string[]>([]);
   const [randomMatch, setRandomMatch] = useState<'all' | 'any'>('all');
+  const [randomPick, setRandomPick] = useState<AnimeSummary | null>(null);
   const [randomStatus, setRandomStatus] = useState<string | null>(null);
   const [scheduleDays, setScheduleDays] = useState<WeeklyScheduleDay[]>([]);
   const [activeDayIdx, setActiveDayIdx] = useState<number>(new Date().getDay());
@@ -206,6 +207,7 @@ function EchadoApp() {
 
   const runRandomRecommendation = async () => {
     setRandomStatus('Buscando tu recomendación aleatoria...');
+    setRandomPick(null);
     try {
       const { anime } = await api.getRandom(randomGenres, randomMatch, lang);
       if (!anime) {
@@ -213,7 +215,7 @@ function EchadoApp() {
         return;
       }
       setRandomStatus(null);
-      await openAnime(anime);
+      setRandomPick(anime);
     } catch {
       setRandomStatus('Error al buscar recomendación aleatoria.');
     }
@@ -575,6 +577,26 @@ function EchadoApp() {
                 </button>
               </div>
               {randomStatus && <p style={{ color: 'var(--accent)', fontWeight: 600 }}>{randomStatus}</p>}
+              {randomPick && (
+                <div className="random-reveal-card">
+                  <img src={randomPick.poster} alt={randomPick.title} />
+                  <div className="random-reveal-info">
+                    <span className="hero-badge">¡Hemos conseguido este anime aleatorio!</span>
+                    <h3>{randomPick.title}</h3>
+                    <p style={{ color: 'var(--text-muted)', fontSize: '0.88rem' }}>
+                      {randomPick.type} {randomPick.rating ? `· ${randomPick.rating}` : ''}
+                    </p>
+                    <div className="hero-actions" style={{ marginTop: '0.75rem' }}>
+                      <button className="btn-primary" onClick={() => openAnime(randomPick)}>
+                        <Play size={16} /> Ver este anime
+                      </button>
+                      <button className="btn-secondary" onClick={runRandomRecommendation}>
+                        <Shuffle size={16} /> Reintentar otro aleatorio
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
             </section>
 
             <h3 className="section-title">Explorar por Categoría</h3>
@@ -583,15 +605,42 @@ function EchadoApp() {
                 <button
                   key={key}
                   className={`category-pill ${activeCategory === key ? 'active' : ''}`}
-                  onClick={() => {
-                    setShowCategoriesView(false);
-                    selectCategory(key);
-                  }}
+                  onClick={() => selectCategory(key)}
                 >
                   {label}
                 </button>
               ))}
             </div>
+
+            {activeCategory !== 'ALL' && (
+              <div style={{ marginTop: '1.25rem' }}>
+                <h3 className="section-title">
+                  Categoría: {GENRE_LABELS_ES[activeCategory] ?? activeCategory}
+                </h3>
+                {loading ? (
+                  <SkeletonGrid />
+                ) : (
+                  <div className="anime-grid">
+                    {(categoryResults ?? []).map((anime) => (
+                      <article
+                        key={anime.id}
+                        className="anime-card"
+                        onClick={() => openAnime(anime)}
+                      >
+                        <img src={anime.poster} alt={anime.title} loading="lazy" />
+                        <div className="anime-card-body">
+                          <div className="anime-card-title">{anime.title}</div>
+                          <div className="anime-card-meta">
+                            <span>{anime.type}</span>
+                            <span>{anime.rating ?? anime.lang.toUpperCase()}</span>
+                          </div>
+                        </div>
+                      </article>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         ) : showScheduleView ? (
           <div>
@@ -813,6 +862,26 @@ function EchadoApp() {
                 </button>
               </div>
               {randomStatus && <p style={{ color: 'var(--accent)', fontWeight: 600 }}>{randomStatus}</p>}
+              {randomPick && (
+                <div className="random-reveal-card">
+                  <img src={randomPick.poster} alt={randomPick.title} />
+                  <div className="random-reveal-info">
+                    <span className="hero-badge">¡Hemos conseguido este anime aleatorio!</span>
+                    <h3>{randomPick.title}</h3>
+                    <p style={{ color: 'var(--text-muted)', fontSize: '0.88rem' }}>
+                      {randomPick.type} {randomPick.rating ? `· ${randomPick.rating}` : ''}
+                    </p>
+                    <div className="hero-actions" style={{ marginTop: '0.75rem' }}>
+                      <button className="btn-primary" onClick={() => openAnime(randomPick)}>
+                        <Play size={16} /> Ver este anime
+                      </button>
+                      <button className="btn-secondary" onClick={runRandomRecommendation}>
+                        <Shuffle size={16} /> Reintentar otro aleatorio
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
             </section>
 
             <h3 className="section-title">Explorar por Categoría</h3>
@@ -821,15 +890,42 @@ function EchadoApp() {
                 <button
                   key={key}
                   className={`category-pill ${activeCategory === key ? 'active' : ''}`}
-                  onClick={() => {
-                    setShowCategoriesView(false);
-                    selectCategory(key);
-                  }}
+                  onClick={() => selectCategory(key)}
                 >
                   {label}
                 </button>
               ))}
             </div>
+
+            {activeCategory !== 'ALL' && (
+              <div style={{ marginTop: '1.25rem' }}>
+                <h3 className="section-title">
+                  Categoría: {GENRE_LABELS_ES[activeCategory] ?? activeCategory}
+                </h3>
+                {loading ? (
+                  <SkeletonGrid />
+                ) : (
+                  <div className="anime-grid">
+                    {(categoryResults ?? []).map((anime) => (
+                      <article
+                        key={anime.id}
+                        className="anime-card"
+                        onClick={() => openAnime(anime)}
+                      >
+                        <img src={anime.poster} alt={anime.title} loading="lazy" />
+                        <div className="anime-card-body">
+                          <div className="anime-card-title">{anime.title}</div>
+                          <div className="anime-card-meta">
+                            <span>{anime.type}</span>
+                            <span>{anime.rating ?? anime.lang.toUpperCase()}</span>
+                          </div>
+                        </div>
+                      </article>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         ) : showScheduleView ? (
           <div>
@@ -1052,6 +1148,26 @@ function EchadoApp() {
                 </button>
               </div>
               {randomStatus && <p style={{ color: 'var(--accent)', fontWeight: 600 }}>{randomStatus}</p>}
+              {randomPick && (
+                <div className="random-reveal-card">
+                  <img src={randomPick.poster} alt={randomPick.title} />
+                  <div className="random-reveal-info">
+                    <span className="hero-badge">¡Hemos conseguido este anime aleatorio!</span>
+                    <h3>{randomPick.title}</h3>
+                    <p style={{ color: 'var(--text-muted)', fontSize: '0.88rem' }}>
+                      {randomPick.type} {randomPick.rating ? `· ${randomPick.rating}` : ''}
+                    </p>
+                    <div className="hero-actions" style={{ marginTop: '0.75rem' }}>
+                      <button className="btn-primary" onClick={() => openAnime(randomPick)}>
+                        <Play size={16} /> Ver este anime
+                      </button>
+                      <button className="btn-secondary" onClick={runRandomRecommendation}>
+                        <Shuffle size={16} /> Reintentar otro aleatorio
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
             </section>
 
             <h3 className="section-title">Explorar por Categoría</h3>
@@ -1060,15 +1176,42 @@ function EchadoApp() {
                 <button
                   key={key}
                   className={`category-pill ${activeCategory === key ? 'active' : ''}`}
-                  onClick={() => {
-                    setShowCategoriesView(false);
-                    selectCategory(key);
-                  }}
+                  onClick={() => selectCategory(key)}
                 >
                   {label}
                 </button>
               ))}
             </div>
+
+            {activeCategory !== 'ALL' && (
+              <div style={{ marginTop: '1.25rem' }}>
+                <h3 className="section-title">
+                  Categoría: {GENRE_LABELS_ES[activeCategory] ?? activeCategory}
+                </h3>
+                {loading ? (
+                  <SkeletonGrid />
+                ) : (
+                  <div className="anime-grid">
+                    {(categoryResults ?? []).map((anime) => (
+                      <article
+                        key={anime.id}
+                        className="anime-card"
+                        onClick={() => openAnime(anime)}
+                      >
+                        <img src={anime.poster} alt={anime.title} loading="lazy" />
+                        <div className="anime-card-body">
+                          <div className="anime-card-title">{anime.title}</div>
+                          <div className="anime-card-meta">
+                            <span>{anime.type}</span>
+                            <span>{anime.rating ?? anime.lang.toUpperCase()}</span>
+                          </div>
+                        </div>
+                      </article>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         ) : showScheduleView ? (
           <div>

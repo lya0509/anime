@@ -634,6 +634,59 @@ body {
   gap: 0.75rem;
 }
 
+.random-reveal-card {
+  display: flex;
+  align-items: center;
+  gap: 1.25rem;
+  background: rgba(11, 13, 18, 0.75);
+  border: 1px solid var(--accent);
+  border-radius: 12px;
+  padding: 1rem;
+  flex-wrap: wrap;
+}
+
+.random-reveal-card img {
+  width: 96px;
+  height: 138px;
+  object-fit: cover;
+  border-radius: 8px;
+}
+
+.random-reveal-info {
+  flex: 1;
+  min-width: 220px;
+}
+
+.shot-fpv {
+  animation: fpvWalk 1.4s ease-out forwards;
+}
+
+.fpv-hand {
+  transform-origin: 320px 210px;
+  animation: handPress 1.2s ease-in-out 0.4s forwards;
+}
+
+.intro-tagline {
+  color: var(--text-muted);
+  font-size: 0.92rem;
+  letter-spacing: 0.06em;
+  opacity: 0;
+  animation: logoNetflixZoom 1s ease 2.2s forwards;
+}
+
+@keyframes fpvWalk {
+  0% { transform: scale(0.92) translateY(8px); }
+  50% { transform: scale(1) translateY(-3px); }
+  100% { transform: scale(1.04) translateY(0); }
+}
+
+@keyframes handPress {
+  0% { transform: translateY(18px); opacity: 0; }
+  40% { transform: translateY(0); opacity: 1; }
+  65% { transform: translateY(4px) scale(0.97); }
+  100% { transform: translateY(0); opacity: 1; }
+}
+
 .lang-toggle {
   display: flex;
   background: var(--surface);
