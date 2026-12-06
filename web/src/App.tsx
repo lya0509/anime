@@ -394,24 +394,23 @@ function EchadoApp() {
   };
 
   const triggerDownload = async () => {
-    const activeSrc = streams?.sources[activeSourceIdx];
-    if (!selectedAnime || !activeEpisode || !activeSrc) return;
-    if (!activeSrc.isM3U8 && !activeSrc.url.endsWith('.mp4')) {
-      setDownloadMsg('Este servidor es un reproductor embebido; la descarga directa MP4 requiere un stream HLS (.m3u8).');
-      return;
-    }
-    setDownloadMsg('Encolando descarga MP4...');
+    if (!selectedAnime || !activeEpisode || !streams?.sources.length) return;
+    setDownloadMsg('Resolviendo enlace directo MP4/HLS en servidores...');
     try {
       const job = await api.requestDownload({
         animeId: selectedAnime.id,
         episodeId: activeEpisode.id,
         episodeNumber: activeEpisode.number,
         title: selectedAnime.title,
-        hlsUrl: activeSrc.url,
+        candidateUrls: streams.sources.map((s) => s.url),
       });
-      setDownloadMsg(`Descarga iniciada (ID: ${job.id.slice(0, 8)})`);
-    } catch {
-      setDownloadMsg('Error al iniciar la descarga.');
+      setDownloadMsg(`Descarga MP4 iniciada (ID: ${job.id.slice(0, 8)}). Remuxando con FFmpeg...`);
+    } catch (err) {
+      setDownloadMsg(
+        (err as Error).message.includes('422')
+          ? 'Ningún servidor de este episodio expuso un .mp4/.m3u8 directo descargable.'
+          : 'Error al iniciar la descarga MP4.'
+      );
     }
   };
 

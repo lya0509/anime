@@ -111,7 +111,8 @@ export const api = {
     episodeId: string;
     episodeNumber: number;
     title: string;
-    hlsUrl: string;
+    hlsUrl?: string;
+    candidateUrls?: string[];
   }) {
     return request<DownloadJob>('/downloads', {
       method: 'POST',
