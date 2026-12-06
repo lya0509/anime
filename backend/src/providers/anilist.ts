@@ -257,8 +257,8 @@ export const anilistProvider = {
     const startOfWeek = nowSec - 86400;
     const endOfWeek = nowSec + 6 * 86400;
     const query = `
-      query ($start: Int, $end: Int) {
-        Page(page: 1, perPage: 50) {
+      query ($page: Int, $start: Int, $end: Int) {
+        Page(page: $page, perPage: 50) {
           airingSchedules(airingAt_greater: $start, airingAt_lesser: $end, sort: TIME) {
             episode
             airingAt
@@ -274,7 +274,7 @@ export const anilistProvider = {
         }
       }
     `;
-    const data = await queryAniList<{
+    type SchedulePage = {
       Page: {
         airingSchedules: Array<{
           episode: number;
@@ -282,7 +282,15 @@ export const anilistProvider = {
           media: AniListMedia & { isAdult?: boolean };
         }>;
       };
-    }>(query, { start: startOfWeek, end: endOfWeek });
+    };
+
+    // Fetch 4 pages (up to 200 episodes) so all 7 days (Mon-Sun) are covered
+    const pages = await Promise.all([1, 2, 3, 4].map((page) =>
+      queryAniList<SchedulePage>(query, { page, start: startOfWeek, end: endOfWeek }).catch(
+        () => ({ Page: { airingSchedules: [] } })
+      )
+    ));
+    const allSchedules = pages.flatMap((p) => p.Page.airingSchedules);
 
     const dayNames = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
     const grouped: Record<
@@ -300,7 +308,7 @@ export const anilistProvider = {
       }>
     > = { 0: [], 1: [], 2: [], 3: [], 4: [], 5: [], 6: [] };
 
-    for (const s of data.Page.airingSchedules) {
+    for (const s of allSchedules) {
       if (!s.media || s.media.isAdult) continue;
       const dayIdx = new Date(s.airingAt * 1000).getDay();
       grouped[dayIdx].push({
