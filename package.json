@@ -10,6 +10,10 @@
     "mobile"
   ],
   "scripts": {
+    "verify:unit": "node --test backend/tests/cache.test.ts backend/tests/hlsRewriter.test.ts",
+    "verify:build": "npm --workspace=web run build",
+    "verify:e2e": "node --test backend/tests/integration.e2e.test.ts",
+    "verify:all": "npm run verify:unit && npm run verify:build && npm run verify:e2e",
     "compose:up": "docker compose up -d",
     "compose:down": "docker compose down",
     "compose:config": "docker compose config",

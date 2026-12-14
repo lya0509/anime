@@ -8,6 +8,8 @@ sub fetchDetail()
     req1.SetCertificatesFile("common:/certs/ca-bundle.crt")
     raw1 = req1.GetToString()
 
+    relRoot = CreateObject("roSGNode", "ContentNode")
+
     if raw1 <> "" and raw1 <> invalid
         d = ParseJson(raw1)
         if d <> invalid
@@ -16,13 +18,39 @@ sub fetchDetail()
             statusText = "Anime"
             if d.status = "RELEASING" then statusText = "En emisión"
             if d.status = "FINISHED" then statusText = "Finalizado"
-            if d.year <> invalid then statusText = statusText + " · " + d.year.toStr()
-            if d.rating <> invalid then statusText = statusText + " · " + d.rating
+            if d.year <> invalid then statusText = statusText + " - " + d.year.toStr()
+            if d.rating <> invalid then statusText = statusText + " - " + d.rating
             m.top.detailMeta = statusText
             if d.synopsis <> invalid and d.synopsis <> ""
                 m.top.detailSynopsis = d.synopsis
             else
                 m.top.detailSynopsis = "Sin sinopsis disponible."
+            end if
+
+            ' Parse Franchise Timeline / Related Seasons as visual RowList cards
+            if d.relations <> invalid and d.relations.Count() > 0
+                relRow = relRoot.createChild("ContentNode")
+                relRow.title = "Línea de Tiempo / Temporadas (" + d.relations.Count().toStr() + ")"
+                for each rel in d.relations
+                    rNode = relRow.createChild("ContentNode")
+                    relType = "Relacionado"
+                    if rel.relationType <> invalid then relType = rel.relationType
+                    if relType = "PREQUEL" then relType = "Precuela"
+                    if relType = "SEQUEL" then relType = "Secuela"
+                    if relType = "SIDE_STORY" then relType = "Historia"
+                    if relType = "SPIN_OFF" then relType = "Spin-off"
+                    if relType = "MOVIE" then relType = "Película"
+                    if relType = "PARENT" then relType = "Principal"
+                    if relType = "ALTERNATIVE" then relType = "Alternativa"
+                    if relType = "OTHER" then relType = "Especial"
+                    yearStr = ""
+                    if rel.year <> invalid then yearStr = " (" + rel.year.toStr() + ")"
+                    rTitle = "Relacionado"
+                    if rel.title <> invalid then rTitle = rel.title
+                    rNode.title = relType + yearStr + ": " + rTitle
+                    if rel.id <> invalid then rNode.id = rel.id
+                    if rel.poster <> invalid then rNode.HDPosterUrl = rel.poster
+                end for
             end if
         end if
     end if
@@ -51,5 +79,6 @@ sub fetchDetail()
     end if
 
     m.top.episodesContent = epRoot
+    m.top.relationsContent = relRoot
     m.top.done = true
 end sub

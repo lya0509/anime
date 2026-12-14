@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useState } from 'react';
 import {
   ArrowLeft,
   Calendar,
@@ -30,9 +30,23 @@ import {
   type WeeklyScheduleDay,
 } from './api/client.ts';
 import { ThemeProvider, useThemePrefs } from './context/ThemeContext.tsx';
-import { ThemeStudio } from './components/ThemeStudio.tsx';
-import { VideoPlayer } from './components/VideoPlayer.tsx';
 import { IntroSplash } from './components/IntroSplash.tsx';
+import { NotificationsBell } from './components/NotificationsBell.tsx';
+
+const ThemeStudio = lazy(() =>
+  import('./components/ThemeStudio.tsx').then((m) => ({ default: m.ThemeStudio }))
+);
+const LazyVideoPlayer = lazy(() =>
+  import('./components/VideoPlayer.tsx').then((m) => ({ default: m.VideoPlayer }))
+);
+
+function VideoPlayer(props: React.ComponentProps<typeof LazyVideoPlayer>) {
+  return (
+    <Suspense fallback={<div className="video-wrapper" />}>
+      <LazyVideoPlayer {...props} />
+    </Suspense>
+  );
+}
 
 interface WatchedEntry extends AnimeSummary {
   lastEpisodeNumber: number;
@@ -71,6 +85,16 @@ const GENRE_LABELS_ES: Record<string, string> = {
   Sports: 'Deportes',
   Supernatural: 'Sobrenatural',
   Thriller: 'Suspenso',
+  'Mahou Shoujo': 'Chicas Mágicas',
+  Ecchi: 'Ecchi',
+  Isekai: 'Isekai',
+  Shounen: 'Shounen',
+  Seinen: 'Seinen',
+  Shoujo: 'Shoujo',
+  School: 'Escolar',
+  'Martial Arts': 'Artes Marciales',
+  Historical: 'Histórico',
+  Harem: 'Harem',
 };
 
 const CATEGORIES = [
@@ -99,6 +123,9 @@ function EchadoApp() {
   const [trending, setTrending] = useState<AnimeSummary[]>([]);
   const [activeCategory, setActiveCategory] = useState<string>('ALL');
   const [categoryResults, setCategoryResults] = useState<AnimeSummary[] | null>(null);
+  const [categoryPage, setCategoryPage] = useState(1);
+  const [categoryHasNext, setCategoryHasNext] = useState(false);
+  const [loadingMoreCategory, setLoadingMoreCategory] = useState(false);
   const [showFavoritesView, setShowFavoritesView] = useState(false);
   const [myListTab, setMyListTab] = useState<'favorites' | 'continue' | 'completed'>('favorites');
   const [showScheduleView, setShowScheduleView] = useState(false);
@@ -115,9 +142,13 @@ function EchadoApp() {
   });
   const [moviesSubView, setMoviesSubView] = useState<'home' | 'categories' | 'favorites'>('home');
   const [movieCategoryFilter, setMovieCategoryFilter] = useState<string>('ALL');
+  const [movieGenreFilter, setMovieGenreFilter] = useState<string>('');
+  const [moviesPage, setMoviesPage] = useState<number>(1);
+  const [loadingMoreMovies, setLoadingMoreMovies] = useState<boolean>(false);
   const [movieQuery, setMovieQuery] = useState('');
   const [activeMovie, setActiveMovie] = useState<MovieItem | null>(null);
   const [movieSources, setMovieSources] = useState<Array<{ url: string; quality: string; isM3U8: boolean }>>([]);
+  const [movieLoading, setMovieLoading] = useState(false);
   const [movieSourceIdx, setMovieSourceIdx] = useState(0);
   const [randomGenres, setRandomGenres] = useState<string[]>([]);
   const [randomMatch, setRandomMatch] = useState<'all' | 'any'>('all');
@@ -215,6 +246,9 @@ function EchadoApp() {
     }
     setLoading(true);
     setSelectedAnime(null);
+    setShowCategoriesView(false);
+    setShowFavoritesView(false);
+    setShowScheduleView(false);
     setFormatFilter('ALL');
     try {
       const data = await api.search(q, lang);
@@ -286,6 +320,46 @@ function EchadoApp() {
     goHome();
   };
 
+  const loadFilteredMovies = async (typeVal: string, genreVal: string) => {
+    setMovieCategoryFilter(typeVal);
+    setMovieGenreFilter(genreVal);
+    setMoviesPage(1);
+    setLoading(true);
+    try {
+      const data = await api.getMoviesCatalog(
+        1,
+        typeVal === 'ALL' ? undefined : typeVal,
+        genreVal || undefined
+      );
+      setMoviesList(data.items);
+    } catch {
+      setMoviesList([]);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const loadMoreMovies = async () => {
+    const nextPage = moviesPage + 1;
+    setLoadingMoreMovies(true);
+    try {
+      const data = await api.getMoviesCatalog(
+        nextPage,
+        movieCategoryFilter === 'ALL' ? undefined : movieCategoryFilter,
+        movieGenreFilter || undefined
+      );
+      if (data.items.length > 0) {
+        setMoviesList((prev) => {
+          const existing = new Set(prev.map((m) => m.id));
+          return [...prev, ...data.items.filter((m) => !existing.has(m.id))];
+        });
+        setMoviesPage(nextPage);
+      }
+    } finally {
+      setLoadingMoreMovies(false);
+    }
+  };
+
   const handleMovieSearch = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!movieQuery.trim()) return;
@@ -303,11 +377,14 @@ function EchadoApp() {
     setActiveMovie(movie);
     setMovieSources([]);
     setMovieSourceIdx(0);
+    setMovieLoading(true);
     try {
       const data = await api.getMovieServers(movie.url);
       setMovieSources(data.sources);
     } catch {
       setMovieSources([]);
+    } finally {
+      setMovieLoading(false);
     }
   };
 
@@ -360,18 +437,39 @@ function EchadoApp() {
   const selectCategory = async (categoryId: string) => {
     setActiveCategory(categoryId);
     setSearchResults(null);
+    setCategoryPage(1);
+    setCategoryHasNext(false);
     if (categoryId === 'ALL') {
       setCategoryResults(null);
       return;
     }
     setLoading(true);
     try {
-      const data = await api.getByGenre(categoryId, lang);
+      const data = await api.getByGenre(categoryId, lang, 1);
       setCategoryResults(data.results);
+      setCategoryHasNext(data.hasNextPage);
     } catch {
       setCategoryResults([]);
     } finally {
       setLoading(false);
+    }
+  };
+
+  const loadMoreCategory = async () => {
+    if (!activeCategory || activeCategory === 'ALL' || loadingMoreCategory || !categoryHasNext) return;
+    const nextPage = categoryPage + 1;
+    setLoadingMoreCategory(true);
+    try {
+      const data = await api.getByGenre(activeCategory, lang, nextPage);
+      setCategoryResults((prev) => {
+        const current = prev ?? [];
+        const seen = new Set(current.map((a) => a.id));
+        return [...current, ...data.results.filter((a) => !seen.has(a.id))];
+      });
+      setCategoryPage(nextPage);
+      setCategoryHasNext(data.hasNextPage);
+    } finally {
+      setLoadingMoreCategory(false);
     }
   };
 
@@ -723,6 +821,8 @@ function EchadoApp() {
             <Heart size={16} /> Mi Lista ({showMoviesView ? moviesFavorites.length : favorites.length})
           </button>
 
+          <NotificationsBell />
+
           <button className="btn-secondary" onClick={() => setStudioOpen(true)}>
             <Sparkles size={16} color="var(--accent)" /> Personalizar
           </button>
@@ -871,7 +971,7 @@ function EchadoApp() {
                     <img src={activeMovie.poster} alt={activeMovie.title} className="placeholder-bg" />
                     <div className="placeholder-overlay">
                       <Play size={42} color="var(--accent)" />
-                      <p>Cargando servidores de video desde PeliApi...</p>
+                      <p>{movieLoading ? 'Cargando servidores de video desde PeliApi...' : 'No hay servidores disponibles para este título en este momento.'}</p>
                     </div>
                   </div>
                 )}
@@ -917,36 +1017,53 @@ function EchadoApp() {
                 </div>
 
                 {moviesSubView === 'categories' && (
-                  <div className="categories-bar">
-                    {[
-                      { id: 'ALL', label: 'Todos' },
-                      { id: 'movie', label: 'Películas' },
-                      { id: 'series', label: 'Series' },
-                    ].map((cat) => (
-                      <button
-                        key={cat.id}
-                        className={`category-pill ${movieCategoryFilter === cat.id ? 'active' : ''}`}
-                        onClick={async () => {
-                          setMovieCategoryFilter(cat.id);
-                          if (
-                            cat.id === 'series' &&
-                            !moviesList.some((m) => m.type.toLowerCase().includes('series'))
-                          ) {
-                            setLoading(true);
-                            try {
-                              const data = await api.searchMovies('Breaking Bad');
-                              if (data.results.length) {
-                                setMoviesList((prev) => [...data.results, ...prev]);
-                              }
-                            } finally {
-                              setLoading(false);
-                            }
-                          }
-                        }}
-                      >
-                        {cat.label}
-                      </button>
-                    ))}
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem', marginBottom: '1rem' }}>
+                    <div className="categories-bar" style={{ marginBottom: 0 }}>
+                      {[
+                        { id: 'ALL', label: 'Todos' },
+                        { id: 'movie', label: 'Películas' },
+                        { id: 'series', label: 'Series' },
+                      ].map((cat) => (
+                        <button
+                          key={cat.id}
+                          className={`category-pill ${movieCategoryFilter === cat.id ? 'active' : ''}`}
+                          onClick={() => loadFilteredMovies(cat.id, movieGenreFilter)}
+                        >
+                          {cat.label}
+                        </button>
+                      ))}
+                    </div>
+                    <div className="categories-bar" style={{ marginBottom: 0 }}>
+                      {[
+                        { id: '', label: 'Todos los géneros' },
+                        { id: 'accion', label: 'Acción' },
+                        { id: 'aventura', label: 'Aventura' },
+                        { id: 'animacion', label: 'Animación' },
+                        { id: 'comedia', label: 'Comedia' },
+                        { id: 'crimen', label: 'Crimen' },
+                        { id: 'documental', label: 'Documental' },
+                        { id: 'drama', label: 'Drama' },
+                        { id: 'familia', label: 'Familia' },
+                        { id: 'fantasia', label: 'Fantasía' },
+                        { id: 'guerra', label: 'Guerra' },
+                        { id: 'historia', label: 'Historia' },
+                        { id: 'misterio', label: 'Misterio' },
+                        { id: 'musica', label: 'Música' },
+                        { id: 'romance', label: 'Romance' },
+                        { id: 'ciencia-ficcion', label: 'Ciencia Ficción' },
+                        { id: 'suspenso', label: 'Suspenso' },
+                        { id: 'terror', label: 'Terror' },
+                        { id: 'western', label: 'Western' },
+                      ].map((g) => (
+                        <button
+                          key={g.id || 'all-genres'}
+                          className={`category-pill ${movieGenreFilter === g.id ? 'active' : ''}`}
+                          onClick={() => loadFilteredMovies(movieCategoryFilter, g.id)}
+                        >
+                          {g.label}
+                        </button>
+                      ))}
+                    </div>
                   </div>
                 )}
 
@@ -956,11 +1073,7 @@ function EchadoApp() {
                     const filteredMovies =
                       moviesSubView === 'favorites'
                         ? moviesFavorites
-                        : movieCategoryFilter === 'ALL'
-                          ? moviesList
-                          : moviesList.filter((m) =>
-                              m.type.toLowerCase().includes(movieCategoryFilter)
-                            );
+                        : moviesList;
                     if (filteredMovies.length === 0) {
                       return (
                         <p style={{ color: 'var(--text-muted)', padding: '1rem 0' }}>
@@ -971,6 +1084,7 @@ function EchadoApp() {
                       );
                     }
                     return (
+                      <>
                       <div className="anime-grid">
                         {filteredMovies.map((movie) => (
                           <article
@@ -989,6 +1103,20 @@ function EchadoApp() {
                           </article>
                         ))}
                       </div>
+                      {moviesSubView !== 'favorites' && filteredMovies.length >= 20 && (
+                        <div style={{ display: 'flex', justifyContent: 'center', marginTop: '1.5rem' }}>
+                          <button
+                            className="btn-primary"
+                            onClick={loadMoreMovies}
+                            disabled={loadingMoreMovies}
+                          >
+                            {loadingMoreMovies
+                              ? 'Cargando más...'
+                              : `Cargar más (página ${moviesPage + 1})`}
+                          </button>
+                        </div>
+                      )}
+                    </>
                     );
                   })()}
               </>
@@ -1104,6 +1232,19 @@ function EchadoApp() {
                         </div>
                       </article>
                     ))}
+                  </div>
+                )}
+                {!loading && categoryHasNext && (
+                  <div style={{ display: 'flex', justifyContent: 'center', marginTop: '1.5rem' }}>
+                    <button
+                      className="btn-primary"
+                      onClick={loadMoreCategory}
+                      disabled={loadingMoreCategory}
+                    >
+                      {loadingMoreCategory
+                        ? 'Cargando más animes...'
+                        : `Cargar más animes (Página ${categoryPage + 1})`}
+                    </button>
                   </div>
                 )}
               </div>
@@ -1321,7 +1462,7 @@ function EchadoApp() {
                     <img src={activeMovie.poster} alt={activeMovie.title} className="placeholder-bg" />
                     <div className="placeholder-overlay">
                       <Play size={42} color="var(--accent)" />
-                      <p>Cargando servidores de video desde PeliApi...</p>
+                      <p>{movieLoading ? 'Cargando servidores de video desde PeliApi...' : 'No hay servidores disponibles para este título en este momento.'}</p>
                     </div>
                   </div>
                 )}
@@ -1367,36 +1508,53 @@ function EchadoApp() {
                 </div>
 
                 {moviesSubView === 'categories' && (
-                  <div className="categories-bar">
-                    {[
-                      { id: 'ALL', label: 'Todos' },
-                      { id: 'movie', label: 'Películas' },
-                      { id: 'series', label: 'Series' },
-                    ].map((cat) => (
-                      <button
-                        key={cat.id}
-                        className={`category-pill ${movieCategoryFilter === cat.id ? 'active' : ''}`}
-                        onClick={async () => {
-                          setMovieCategoryFilter(cat.id);
-                          if (
-                            cat.id === 'series' &&
-                            !moviesList.some((m) => m.type.toLowerCase().includes('series'))
-                          ) {
-                            setLoading(true);
-                            try {
-                              const data = await api.searchMovies('Breaking Bad');
-                              if (data.results.length) {
-                                setMoviesList((prev) => [...data.results, ...prev]);
-                              }
-                            } finally {
-                              setLoading(false);
-                            }
-                          }
-                        }}
-                      >
-                        {cat.label}
-                      </button>
-                    ))}
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem', marginBottom: '1rem' }}>
+                    <div className="categories-bar" style={{ marginBottom: 0 }}>
+                      {[
+                        { id: 'ALL', label: 'Todos' },
+                        { id: 'movie', label: 'Películas' },
+                        { id: 'series', label: 'Series' },
+                      ].map((cat) => (
+                        <button
+                          key={cat.id}
+                          className={`category-pill ${movieCategoryFilter === cat.id ? 'active' : ''}`}
+                          onClick={() => loadFilteredMovies(cat.id, movieGenreFilter)}
+                        >
+                          {cat.label}
+                        </button>
+                      ))}
+                    </div>
+                    <div className="categories-bar" style={{ marginBottom: 0 }}>
+                      {[
+                        { id: '', label: 'Todos los géneros' },
+                        { id: 'accion', label: 'Acción' },
+                        { id: 'aventura', label: 'Aventura' },
+                        { id: 'animacion', label: 'Animación' },
+                        { id: 'comedia', label: 'Comedia' },
+                        { id: 'crimen', label: 'Crimen' },
+                        { id: 'documental', label: 'Documental' },
+                        { id: 'drama', label: 'Drama' },
+                        { id: 'familia', label: 'Familia' },
+                        { id: 'fantasia', label: 'Fantasía' },
+                        { id: 'guerra', label: 'Guerra' },
+                        { id: 'historia', label: 'Historia' },
+                        { id: 'misterio', label: 'Misterio' },
+                        { id: 'musica', label: 'Música' },
+                        { id: 'romance', label: 'Romance' },
+                        { id: 'ciencia-ficcion', label: 'Ciencia Ficción' },
+                        { id: 'suspenso', label: 'Suspenso' },
+                        { id: 'terror', label: 'Terror' },
+                        { id: 'western', label: 'Western' },
+                      ].map((g) => (
+                        <button
+                          key={g.id || 'all-genres'}
+                          className={`category-pill ${movieGenreFilter === g.id ? 'active' : ''}`}
+                          onClick={() => loadFilteredMovies(movieCategoryFilter, g.id)}
+                        >
+                          {g.label}
+                        </button>
+                      ))}
+                    </div>
                   </div>
                 )}
 
@@ -1406,11 +1564,7 @@ function EchadoApp() {
                     const filteredMovies =
                       moviesSubView === 'favorites'
                         ? moviesFavorites
-                        : movieCategoryFilter === 'ALL'
-                          ? moviesList
-                          : moviesList.filter((m) =>
-                              m.type.toLowerCase().includes(movieCategoryFilter)
-                            );
+                        : moviesList;
                     if (filteredMovies.length === 0) {
                       return (
                         <p style={{ color: 'var(--text-muted)', padding: '1rem 0' }}>
@@ -1421,6 +1575,7 @@ function EchadoApp() {
                       );
                     }
                     return (
+                      <>
                       <div className="anime-grid">
                         {filteredMovies.map((movie) => (
                           <article
@@ -1439,6 +1594,20 @@ function EchadoApp() {
                           </article>
                         ))}
                       </div>
+                      {moviesSubView !== 'favorites' && filteredMovies.length >= 20 && (
+                        <div style={{ display: 'flex', justifyContent: 'center', marginTop: '1.5rem' }}>
+                          <button
+                            className="btn-primary"
+                            onClick={loadMoreMovies}
+                            disabled={loadingMoreMovies}
+                          >
+                            {loadingMoreMovies
+                              ? 'Cargando más...'
+                              : `Cargar más (página ${moviesPage + 1})`}
+                          </button>
+                        </div>
+                      )}
+                    </>
                     );
                   })()}
               </>
@@ -1556,6 +1725,19 @@ function EchadoApp() {
                     ))}
                   </div>
                 )}
+                {!loading && categoryHasNext && (
+                  <div style={{ display: 'flex', justifyContent: 'center', marginTop: '1.5rem' }}>
+                    <button
+                      className="btn-primary"
+                      onClick={loadMoreCategory}
+                      disabled={loadingMoreCategory}
+                    >
+                      {loadingMoreCategory
+                        ? 'Cargando más animes...'
+                        : `Cargar más animes (Página ${categoryPage + 1})`}
+                    </button>
+                  </div>
+                )}
               </div>
             )}
           </div>
@@ -1646,11 +1828,21 @@ function EchadoApp() {
               </>
             )}
 
+            {!searchResults && !showFavoritesView && !hero && loading && (
+              <section className="hero-banner hero-skeleton" aria-hidden="true">
+                <div className="hero-overlay" />
+              </section>
+            )}
+
             {hero && !searchResults && !showFavoritesView && (
-              <section
-                className="hero-banner"
-                style={{ backgroundImage: `url(${hero.poster})` }}
-              >
+              <section className="hero-banner">
+                <img
+                  src={hero.poster}
+                  alt={hero.title}
+                  className="hero-bg-img"
+                  fetchPriority="high"
+                  decoding="async"
+                />
                 <div className="hero-overlay" />
                 <div className="hero-content">
                   <span className="hero-badge">
@@ -1858,7 +2050,7 @@ function EchadoApp() {
                     <img src={activeMovie.poster} alt={activeMovie.title} className="placeholder-bg" />
                     <div className="placeholder-overlay">
                       <Play size={42} color="var(--accent)" />
-                      <p>Cargando servidores de video desde PeliApi...</p>
+                      <p>{movieLoading ? 'Cargando servidores de video desde PeliApi...' : 'No hay servidores disponibles para este título en este momento.'}</p>
                     </div>
                   </div>
                 )}
@@ -1904,36 +2096,53 @@ function EchadoApp() {
                 </div>
 
                 {moviesSubView === 'categories' && (
-                  <div className="categories-bar">
-                    {[
-                      { id: 'ALL', label: 'Todos' },
-                      { id: 'movie', label: 'Películas' },
-                      { id: 'series', label: 'Series' },
-                    ].map((cat) => (
-                      <button
-                        key={cat.id}
-                        className={`category-pill ${movieCategoryFilter === cat.id ? 'active' : ''}`}
-                        onClick={async () => {
-                          setMovieCategoryFilter(cat.id);
-                          if (
-                            cat.id === 'series' &&
-                            !moviesList.some((m) => m.type.toLowerCase().includes('series'))
-                          ) {
-                            setLoading(true);
-                            try {
-                              const data = await api.searchMovies('Breaking Bad');
-                              if (data.results.length) {
-                                setMoviesList((prev) => [...data.results, ...prev]);
-                              }
-                            } finally {
-                              setLoading(false);
-                            }
-                          }
-                        }}
-                      >
-                        {cat.label}
-                      </button>
-                    ))}
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem', marginBottom: '1rem' }}>
+                    <div className="categories-bar" style={{ marginBottom: 0 }}>
+                      {[
+                        { id: 'ALL', label: 'Todos' },
+                        { id: 'movie', label: 'Películas' },
+                        { id: 'series', label: 'Series' },
+                      ].map((cat) => (
+                        <button
+                          key={cat.id}
+                          className={`category-pill ${movieCategoryFilter === cat.id ? 'active' : ''}`}
+                          onClick={() => loadFilteredMovies(cat.id, movieGenreFilter)}
+                        >
+                          {cat.label}
+                        </button>
+                      ))}
+                    </div>
+                    <div className="categories-bar" style={{ marginBottom: 0 }}>
+                      {[
+                        { id: '', label: 'Todos los géneros' },
+                        { id: 'accion', label: 'Acción' },
+                        { id: 'aventura', label: 'Aventura' },
+                        { id: 'animacion', label: 'Animación' },
+                        { id: 'comedia', label: 'Comedia' },
+                        { id: 'crimen', label: 'Crimen' },
+                        { id: 'documental', label: 'Documental' },
+                        { id: 'drama', label: 'Drama' },
+                        { id: 'familia', label: 'Familia' },
+                        { id: 'fantasia', label: 'Fantasía' },
+                        { id: 'guerra', label: 'Guerra' },
+                        { id: 'historia', label: 'Historia' },
+                        { id: 'misterio', label: 'Misterio' },
+                        { id: 'musica', label: 'Música' },
+                        { id: 'romance', label: 'Romance' },
+                        { id: 'ciencia-ficcion', label: 'Ciencia Ficción' },
+                        { id: 'suspenso', label: 'Suspenso' },
+                        { id: 'terror', label: 'Terror' },
+                        { id: 'western', label: 'Western' },
+                      ].map((g) => (
+                        <button
+                          key={g.id || 'all-genres'}
+                          className={`category-pill ${movieGenreFilter === g.id ? 'active' : ''}`}
+                          onClick={() => loadFilteredMovies(movieCategoryFilter, g.id)}
+                        >
+                          {g.label}
+                        </button>
+                      ))}
+                    </div>
                   </div>
                 )}
 
@@ -1943,11 +2152,7 @@ function EchadoApp() {
                     const filteredMovies =
                       moviesSubView === 'favorites'
                         ? moviesFavorites
-                        : movieCategoryFilter === 'ALL'
-                          ? moviesList
-                          : moviesList.filter((m) =>
-                              m.type.toLowerCase().includes(movieCategoryFilter)
-                            );
+                        : moviesList;
                     if (filteredMovies.length === 0) {
                       return (
                         <p style={{ color: 'var(--text-muted)', padding: '1rem 0' }}>
@@ -1958,6 +2163,7 @@ function EchadoApp() {
                       );
                     }
                     return (
+                      <>
                       <div className="anime-grid">
                         {filteredMovies.map((movie) => (
                           <article
@@ -1976,6 +2182,20 @@ function EchadoApp() {
                           </article>
                         ))}
                       </div>
+                      {moviesSubView !== 'favorites' && filteredMovies.length >= 20 && (
+                        <div style={{ display: 'flex', justifyContent: 'center', marginTop: '1.5rem' }}>
+                          <button
+                            className="btn-primary"
+                            onClick={loadMoreMovies}
+                            disabled={loadingMoreMovies}
+                          >
+                            {loadingMoreMovies
+                              ? 'Cargando más...'
+                              : `Cargar más (página ${moviesPage + 1})`}
+                          </button>
+                        </div>
+                      )}
+                    </>
                     );
                   })()}
               </>
@@ -2093,6 +2313,19 @@ function EchadoApp() {
                     ))}
                   </div>
                 )}
+                {!loading && categoryHasNext && (
+                  <div style={{ display: 'flex', justifyContent: 'center', marginTop: '1.5rem' }}>
+                    <button
+                      className="btn-primary"
+                      onClick={loadMoreCategory}
+                      disabled={loadingMoreCategory}
+                    >
+                      {loadingMoreCategory
+                        ? 'Cargando más animes...'
+                        : `Cargar más animes (Página ${categoryPage + 1})`}
+                    </button>
+                  </div>
+                )}
               </div>
             )}
           </div>
@@ -2169,12 +2402,16 @@ function EchadoApp() {
         )}
       </main>
 
-      <ThemeStudio
-        open={studioOpen}
-        onClose={() => setStudioOpen(false)}
-        lang={lang}
-        onChangeLang={setLang}
-      />
+      {studioOpen && (
+        <Suspense fallback={null}>
+          <ThemeStudio
+            open={studioOpen}
+            onClose={() => setStudioOpen(false)}
+            lang={lang}
+            onChangeLang={setLang}
+          />
+        </Suspense>
+      )}
     </div>
   );
 }

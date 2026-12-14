@@ -12,7 +12,7 @@ import { ResizeMode, Video } from 'expo-av';
 import { StatusBar } from 'expo-status-bar';
 import { offlineManager, type OfflineEpisode } from './src/services/offlineManager';
 
-const API_BASE = process.env.EXPO_PUBLIC_API_BASE_URL ?? 'http://192.168.1.100:4000/api/v1';
+const API_BASE = process.env.EXPO_PUBLIC_API_BASE_URL ?? 'https://dts-contamination-sitemap-expenditures.trycloudflare.com/api/v1';
 
 interface AnimeItem {
   id: string;

@@ -61,7 +61,7 @@ function pickBestCandidate(
     const overlapRatio = qTokens.length > 0 ? overlap / qTokens.length : 0;
 
     const isMovie =
-      (item.type ?? '').toLowerCase().includes('movie') ||
+      String(item.type ?? '').toLowerCase().includes('movie') ||
       title.includes('movie') ||
       title.includes('pelicula');
     const isLaterSeason = /season\s*[2-9]|final|part\s*[2-9]|[2-9](nd|rd|th)/i.test(title);
@@ -79,8 +79,8 @@ function pickBestCandidate(
 
   scored.sort((a, b) => b.score - a.score);
   const best = scored[0];
-  // Reject completely unrelated fallback matches (like Nagatoro for Attack on Titan)
-  if (!best || best.overlapRatio < 0.35) return undefined;
+  // Require strong word overlap (>= 70%) so partial 1-word matches (e.g. "Cafe") never play a wrong anime
+  if (!best || best.overlapRatio < 0.7) return undefined;
   return best.item;
 }
 
@@ -117,12 +117,13 @@ export const anime1vProvider = {
     title: string,
     episodeNumber: number,
     episodeId: string,
-    expectedType?: string
+    expectedType?: string,
+    domain = 'animeav1.com'
   ): Promise<EpisodeStreams> {
     const searchData = await fetchJson<{
       data?: { results?: SearchResultItem[] };
       results?: SearchResultItem[];
-    }>(`/api/v1/anime/search?q=${encodeURIComponent(title)}&domain=animeav1.com`, 12000);
+    }>(`/api/v1/anime/search?q=${encodeURIComponent(title)}&domain=${encodeURIComponent(domain)}`, 12000);
 
     const items = searchData.data?.results ?? searchData.results ?? [];
     const best = pickBestCandidate(items, title, expectedType);
@@ -153,7 +154,7 @@ export const anime1vProvider = {
 
     const addServers = (list: EpisodeServerItem[] | undefined, prefix: string, langOffset: number) => {
       for (const s of list ?? []) {
-        if (!s.url) continue;
+        if (!s.url || s.url.toLowerCase().includes('zilla-networks')) continue;
         const isM3U8 = s.url.includes('.m3u8');
         rawSources.push({
           url: isM3U8 ? buildProxyUrl(s.url, baseProxyUrl) : s.url,
@@ -206,9 +207,7 @@ export const anime1vProvider = {
       const baseProxyUrl = `${config.publicUrl}/api/v1/proxy/hls`;
       return {
         streamUrl: resolved.streamUrl,
-        proxiedHlsUrl: resolved.streamUrl.includes('.m3u8')
-          ? buildProxyUrl(resolved.streamUrl, baseProxyUrl)
-          : resolved.streamUrl,
+        proxiedHlsUrl: buildProxyUrl(resolved.streamUrl, baseProxyUrl),
         mediaType: resolved.mediaType ?? (resolved.streamUrl.includes('.m3u8') ? 'hls' : 'mp4'),
       };
     } catch {

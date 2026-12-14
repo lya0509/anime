@@ -44,6 +44,27 @@ export interface WeeklyScheduleDay {
   items: Array<AnimeSummary & { episode: number; airingAt: number }>;
 }
 
+export interface JikanMetadata {
+  malId: number;
+  title: string;
+  score: number | null;
+  scoredBy: number | null;
+  rank: number | null;
+  popularity: number | null;
+  rating: string | null;
+  trailerYoutubeId: string | null;
+  trailerEmbedUrl: string | null;
+  studios: string[];
+  malUrl: string;
+  recommendations: Array<{
+    malId: number;
+    title: string;
+    poster: string;
+    url: string;
+    votes: number;
+  }>;
+}
+
 export interface MovieItem {
   id: string;
   title: string;
@@ -55,21 +76,24 @@ export interface MovieItem {
 }
 
 export const api = {
-  getTrending(lang: ProviderLang) {
+  getTrending(lang: ProviderLang, adult = false) {
+    const qs = adult ? `&adult=true` : '';
     return request<{ spotlight: AnimeSummary[]; trending: AnimeSummary[] }>(
-      `/catalog/trending?lang=${lang}`
+      `/catalog/trending?lang=${lang}${qs}`
     );
   },
 
-  search(q: string, lang: ProviderLang, page = 1) {
+  search(q: string, lang: ProviderLang, page = 1, adult = false) {
     const params = new URLSearchParams({ q, lang, page: String(page) });
+    if (adult) params.set('adult', 'true');
     return request<{ results: AnimeSummary[]; hasNextPage: boolean }>(
       `/catalog/search?${params.toString()}`
     );
   },
 
-  getByGenre(genre: string, lang: ProviderLang, page = 1) {
+  getByGenre(genre: string, lang: ProviderLang, page = 1, adult = false) {
     const params = new URLSearchParams({ lang, page: String(page) });
+    if (adult) params.set('adult', 'true');
     return request<{ results: AnimeSummary[]; hasNextPage: boolean }>(
       `/catalog/genre/${encodeURIComponent(genre)}?${params.toString()}`
     );
@@ -77,6 +101,11 @@ export const api = {
 
   getDetail(id: string, lang: ProviderLang) {
     return request<EnrichedAnimeDetail>(`/catalog/anime/${encodeURIComponent(id)}?lang=${lang}`);
+  },
+
+  getJikanMetadata(id: string, title?: string) {
+    const qs = title ? `?title=${encodeURIComponent(title)}` : '';
+    return request<JikanMetadata>(`/catalog/anime/${encodeURIComponent(id)}/jikan${qs}`);
   },
 
   getSchedule(lang: ProviderLang) {
@@ -138,8 +167,11 @@ export const api = {
     return `${API_BASE}/downloads/${encodeURIComponent(jobId)}/file`;
   },
 
-  getMoviesCatalog(page = 1) {
-    return request<{ items: MovieItem[] }>(`/movies/catalog?page=${page}`);
+  getMoviesCatalog(page = 1, type?: string, genre?: string) {
+    const params = new URLSearchParams({ page: String(page) });
+    if (type && (type === 'movie' || type === 'series')) params.set('type', type);
+    if (genre && genre.trim()) params.set('genre', genre.trim());
+    return request<{ items: MovieItem[] }>(`/movies/catalog?${params.toString()}`);
   },
 
   searchMovies(q: string) {
@@ -150,5 +182,48 @@ export const api = {
     return request<{ sources: Array<{ url: string; quality: string; isM3U8: boolean }> }>(
       `/movies/servers?url=${encodeURIComponent(url)}`
     );
+  },
+
+  getNotifications() {
+    return request<{
+      unreadCount: number;
+      items: Array<{
+        id: string;
+        animeId: string;
+        title: string;
+        episode: number;
+        message: string;
+        createdAt: string;
+        read: boolean;
+      }>;
+      tracked: Array<{ animeId: string; title: string; lastKnownEpisode: number; addedAt: string }>;
+    }>('/notifications');
+  },
+
+  trackAnime(animeId: string, title: string, lastKnownEpisode = 0) {
+    return request('/notifications/track', {
+      method: 'POST',
+      body: JSON.stringify({ animeId, title, lastKnownEpisode }),
+    });
+  },
+
+  untrackAnime(animeId: string) {
+    return request(`/notifications/track/${encodeURIComponent(animeId)}`, {
+      method: 'DELETE',
+    });
+  },
+
+  checkReleases() {
+    return request<{ checked: number; newNotifications: number }>('/notifications/check', {
+      method: 'POST',
+      body: '{}',
+    });
+  },
+
+  markNotificationsRead() {
+    return request<{ ok: boolean }>('/notifications/read-all', {
+      method: 'POST',
+      body: '{}',
+    });
   },
 };

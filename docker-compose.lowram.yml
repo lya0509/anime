@@ -1,0 +1,71 @@
+# Perfil optimizado para servidor con 2 GB de RAM (Core 2 Duo + ZRAM)
+# Uso:
+#   docker-compose -f docker-compose.yml -f docker-compose.lowram.yml up -d --build
+
+services:
+  postgres:
+    mem_limit: 256m
+    command:
+      - postgres
+      - -c
+      - shared_buffers=64MB
+      - -c
+      - work_mem=4MB
+      - -c
+      - max_connections=30
+
+  redis:
+    mem_limit: 96m
+    command:
+      - redis-server
+      - --maxmemory
+      - 64mb
+      - --maxmemory-policy
+      - allkeys-lru
+      - --save
+      - ""
+
+  hianime-api:
+    mem_limit: 160m
+    environment:
+      NODE_OPTIONS: "--max-old-space-size=128"
+
+  animeflv-api:
+    mem_limit: 160m
+    environment:
+      NODE_OPTIONS: "--max-old-space-size=128"
+
+  anime1v-api:
+    mem_limit: 160m
+    environment:
+      NODE_OPTIONS: "--max-old-space-size=128"
+
+  peli-api:
+    mem_limit: 160m
+    environment:
+      NODE_OPTIONS: "--max-old-space-size=128"
+
+  jkanime-api:
+    mem_limit: 160m
+    environment:
+      NODE_OPTIONS: "--max-old-space-size=128"
+
+  backend:
+    mem_limit: 384m
+    environment:
+      NODE_OPTIONS: "--max-old-space-size=256"
+
+  web:
+    image: nginx:alpine
+    container_name: echado-web
+    restart: unless-stopped
+    mem_limit: 32m
+    ports:
+      - "8080:80"
+    volumes:
+      - ./web/dist:/usr/share/nginx/html:ro
+      - ./nginx.web.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      - backend
+    networks:
+      - anime_internal

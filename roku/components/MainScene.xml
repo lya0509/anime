@@ -2,21 +2,31 @@
 <component name="MainScene" extends="Scene">
   <script type="text/brightscript" uri="pkg:/components/MainScene.brs" />
   <children>
+    <!-- Base Background + Dynamic Wallpaper Backdrop -->
     <Rectangle id="bg" width="1920" height="1080" color="0x0B0D12FF" />
+    <Poster
+      id="bgWallpaper"
+      width="1920"
+      height="1080"
+      loadDisplayMode="scaleToZoom"
+      opacity="0.22"
+      visible="true"
+    />
+    <Rectangle id="bgScrim" width="1920" height="1080" color="0x0B0D12B8" />
 
-    <!-- Top Header + D-Pad Nav Bar -->
+    <!-- Top Header + Full 8-Tab D-Pad Nav Bar -->
     <Label
       id="headerTitle"
-      translation="[80, 38]"
-      text="ECHADO ANIME — TV"
+      translation="[60, 32]"
+      text="ECHADO TV"
       color="0xF47521FF"
       font="font:LargeBoldSystemFont"
     />
     <Label
       id="statusLabel"
-      translation="[80, 92]"
-      width="1760"
-      text="Usa Arriba/Abajo para navegar el menú y OK para seleccionar"
+      translation="[60, 84]"
+      width="1800"
+      text="Arriba: Menú | OK: Abrir ficha | Flechas: Explorar filas"
       color="0x9CA3AFFF"
       font="font:SmallestSystemFont"
     />
@@ -24,33 +34,36 @@
     <LayoutGroup
       id="navBar"
       focusable="true"
-      translation="[680, 42]"
+      translation="[490, 38]"
       layoutDirection="horiz"
-      itemSpacings="[24]"
+      itemSpacings="[22]"
     >
-      <Label id="nav0" text="Tendencias" color="0xF47521FF" font="font:SmallBoldSystemFont" />
+      <Label id="nav0" text="Anime" color="0xF47521FF" font="font:SmallBoldSystemFont" />
       <Label id="nav1" text="Buscar" color="0x9CA3AFFF" font="font:SmallBoldSystemFont" />
-      <Label id="nav2" text="Acción" color="0x9CA3AFFF" font="font:SmallBoldSystemFont" />
+      <Label id="nav2" text="Categorías" color="0x9CA3AFFF" font="font:SmallBoldSystemFont" />
       <Label id="nav3" text="Aleatorio" color="0x9CA3AFFF" font="font:SmallBoldSystemFont" />
       <Label id="nav4" text="Semanal" color="0x9CA3AFFF" font="font:SmallBoldSystemFont" />
-      <Label id="nav5" text="Películas" color="0x9CA3AFFF" font="font:SmallBoldSystemFont" />
+      <Label id="nav5" text="Mi Lista" color="0x9CA3AFFF" font="font:SmallBoldSystemFont" />
+      <Label id="nav6" text="Películas" color="0x9CA3AFFF" font="font:SmallBoldSystemFont" />
+      <Label id="nav7" text="Personalizar" color="0x9CA3AFFF" font="font:SmallBoldSystemFont" />
     </LayoutGroup>
 
-    <!-- Catalog RowList -->
+    <!-- Multi-Row Catalog RowList (3 full rows visible on 1080p TV) -->
     <RowList
       id="catalogRowList"
-      translation="[80, 150]"
+      translation="[60, 125]"
       itemComponentName="AnimeCardItem"
-      numRows="2"
-      itemSize="[1760, 380]"
-      rowItemSize="[[220, 320]]"
-      rowItemSpacing="[[24, 0]]"
-      showRowLabel="[true]"
+      numRows="3"
+      itemSize="[1800, 305]"
+      rowItemSize="[[185, 255]]"
+      rowItemSpacing="[[20, 0]]"
+      showRowLabel="[true, true, true, true, true, true, true]"
+      rowLabelOffset="[[0, 6]]"
       rowLabelColor="0xF3F4F6FF"
       focusBitmapBlendColor="0xF47521FF"
     />
 
-    <!-- Detail Screen (Poster + Spanish Synopsis + Episode Selector) -->
+    <!-- Detail Screen (Poster + Spanish Synopsis + Favorite Toggle + Episode Selector) -->
     <Group id="detailGroup" visible="false">
       <Rectangle width="1920" height="1080" color="0x0B0D12F2" />
       <Poster
@@ -80,7 +93,7 @@
         id="detailSynopsis"
         translation="[460, 260]"
         width="1360"
-        height="250"
+        height="240"
         color="0xD1D5DBFF"
         font="font:SmallSystemFont"
         wrap="true"
@@ -88,18 +101,32 @@
       />
       <Label
         id="episodesHeading"
-        translation="[460, 530]"
-        text="Selecciona un episodio (OK para reproducir · Back para volver):"
+        translation="[460, 520]"
+        text="Episodios (Derecha: Línea de Tiempo | Back: Volver):"
         color="0xF3F4F6FF"
         font="font:SmallBoldSystemFont"
       />
       <LabelList
         id="episodeList"
-        translation="[460, 580]"
-        itemSize="[520, 56]"
-        numRows="7"
+        translation="[460, 570]"
+        itemSize="[420, 54]"
+        numRows="8"
         color="0xD1D5DBFF"
         focusedColor="0xF47521FF"
+      />
+      <RowList
+        id="timelineRowList"
+        translation="[920, 560]"
+        itemComponentName="AnimeCardItem"
+        numRows="1"
+        itemSize="[940, 310]"
+        rowItemSize="[[185, 255]]"
+        rowItemSpacing="[[20, 0]]"
+        showRowLabel="[true]"
+        rowLabelOffset="[[0, 6]]"
+        rowLabelColor="0xF3F4F6FF"
+        focusBitmapBlendColor="0xF47521FF"
+        visible="false"
       />
     </Group>
 
@@ -113,5 +140,14 @@
 
     <!-- Loading Overlay -->
     <LoadingOverlay id="loadingOverlay" visible="false" />
+
+    <!-- Exact Web OLED TV + Remote + IR Waves Intro Video (H.264 MP4) -->
+    <Video
+      id="introVideo"
+      width="1920"
+      height="1080"
+      enableUI="false"
+      visible="false"
+    />
   </children>
 </component>

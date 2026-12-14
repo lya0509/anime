@@ -3,19 +3,22 @@ import { hiAnimeProvider } from '../providers/hianime.ts';
 import { animeFlvProvider } from '../providers/animeflv.ts';
 import { anilistProvider } from '../providers/anilist.ts';
 import { anime1vProvider } from '../providers/anime1v.ts';
+import { jikanProvider } from '../providers/jikan.ts';
+import { jkanimeProvider } from '../providers/jkanime.ts';
 
 function pickProvider(lang?: string) {
   return lang === 'es' ? animeFlvProvider : hiAnimeProvider;
 }
 
 export async function registerCatalogRoutes(app: FastifyInstance): Promise<void> {
-  app.get<{ Querystring: { lang?: string } }>(
+  app.get<{ Querystring: { lang?: string; adult?: string } }>(
     '/api/v1/catalog/trending',
     async (req, reply) => {
       const lang = req.query.lang === 'es' ? 'es' : 'en';
+      const adultOnly = req.query.adult === 'true';
       try {
         // AniList GraphQL is instant (~200ms) and provides HD covers + ratings
-        return await anilistProvider.getTrending(lang);
+        return await anilistProvider.getTrending(lang, adultOnly);
       } catch (err) {
         app.log.warn(err, 'AniList trending failed, falling back to scraper');
         try {
@@ -28,7 +31,7 @@ export async function registerCatalogRoutes(app: FastifyInstance): Promise<void>
     }
   );
 
-  app.get<{ Querystring: { q?: string; page?: string; lang?: string } }>(
+  app.get<{ Querystring: { q?: string; page?: string; lang?: string; adult?: string } }>(
     '/api/v1/catalog/search',
     async (req, reply) => {
       const q = req.query.q?.trim();
@@ -37,10 +40,11 @@ export async function registerCatalogRoutes(app: FastifyInstance): Promise<void>
       }
       const lang = req.query.lang === 'es' ? 'es' : 'en';
       const page = Math.max(1, Number(req.query.page ?? 1) || 1);
+      const allowAdult = req.query.adult === 'true';
       try {
         const [anilistRes, spanishItems] = await Promise.all([
-          anilistProvider.search(q, lang, page),
-          page === 1 ? anime1vProvider.searchSpanish(q) : Promise.resolve([]),
+          anilistProvider.search(q, lang, page, allowAdult),
+          page === 1 && !allowAdult ? anime1vProvider.searchSpanish(q) : Promise.resolve([]),
         ]);
         const seen = new Set(anilistRes.results.map((r) => r.title.toLowerCase()));
         const merged = [
@@ -60,13 +64,14 @@ export async function registerCatalogRoutes(app: FastifyInstance): Promise<void>
     }
   );
 
-  app.get<{ Params: { genre: string }; Querystring: { page?: string; lang?: string } }>(
+  app.get<{ Params: { genre: string }; Querystring: { page?: string; lang?: string; adult?: string } }>(
     '/api/v1/catalog/genre/:genre',
     async (req, reply) => {
       const lang = req.query.lang === 'es' ? 'es' : 'en';
       const page = Math.max(1, Number(req.query.page ?? 1) || 1);
+      const allowAdult = req.query.adult === 'true';
       try {
-        return await anilistProvider.getByGenre(req.params.genre, lang, page);
+        return await anilistProvider.getByGenre(req.params.genre, lang, page, allowAdult);
       } catch (err) {
         app.log.error(err);
         return reply.code(502).send({ error: 'Failed to load category' });
@@ -119,6 +124,32 @@ export async function registerCatalogRoutes(app: FastifyInstance): Promise<void>
         app.log.error(err);
         return reply.code(502).send({ error: 'Failed to load anime details' });
       }
+    }
+  );
+
+  app.get<{ Params: { id: string }; Querystring: { title?: string } }>(
+    '/api/v1/catalog/anime/:id/jikan',
+    async (req, reply) => {
+      let lookupTitle = req.query.title?.trim() ?? '';
+      if (!lookupTitle && req.params.id.startsWith('anilist-')) {
+        try {
+          const detail = (await anilistProvider.getDetail(
+            Number(req.params.id.replace('anilist-', '')),
+            'en'
+          )) as { romajiTitle?: string; title?: string };
+          lookupTitle = detail.romajiTitle || detail.title || '';
+        } catch {
+          // ignore
+        }
+      }
+      if (!lookupTitle) {
+        return reply.code(400).send({ error: 'title or valid anilist id is required' });
+      }
+      const data = await jikanProvider.getEnrichedByTitle(lookupTitle);
+      if (!data) {
+        return reply.code(404).send({ error: 'Jikan metadata not found' });
+      }
+      return data;
     }
   );
 
@@ -179,16 +210,42 @@ export async function registerCatalogRoutes(app: FastifyInstance): Promise<void>
         }
       }
       const resolved = await anime1vProvider.resolveDirectStreamForRokuAndMp4(lookupTitle, epNum);
-      if (!resolved) {
-        return reply.code(404).send({ error: 'No direct HLS/MP4 stream found for Roku' });
+      if (resolved) {
+        return {
+          animeId,
+          episode: epNum,
+          title: lookupTitle,
+          url: resolved.proxiedHlsUrl,
+          streamFormat: resolved.mediaType === 'hls' ? 'hls' : 'mp4',
+        };
       }
-      return {
-        animeId,
-        episode: epNum,
-        title: lookupTitle,
-        url: resolved.proxiedHlsUrl,
-        streamFormat: resolved.mediaType === 'hls' ? 'hls' : 'mp4',
-      };
+
+      // Fallback: HiAnime direct HLS (.m3u8) proxied cleanly without ads
+      try {
+        const searchRes = await hiAnimeProvider.search(lookupTitle, 1);
+        const first = searchRes.results[0];
+        if (first?.id) {
+          const eps = await hiAnimeProvider.getEpisodes(first.id);
+          const targetEp = eps.find((e) => e.number === epNum) ?? eps[0];
+          if (targetEp?.id) {
+            const streams = await hiAnimeProvider.getEpisodeStreams(targetEp.id);
+            const hlsSource = streams.sources.find((s) => s.isM3U8 || s.url.includes('.m3u8'));
+            if (hlsSource?.url) {
+              return {
+                animeId,
+                episode: epNum,
+                title: lookupTitle,
+                url: hlsSource.url,
+                streamFormat: 'hls',
+              };
+            }
+          }
+        }
+      } catch {
+        // ignore fallback error
+      }
+
+      return reply.code(404).send({ error: 'No direct HLS/MP4 stream found for Roku' });
     }
   );
 
@@ -209,7 +266,7 @@ export async function registerCatalogRoutes(app: FastifyInstance): Promise<void>
           lang === 'es' ? 'es' : 'en'
         )) as Awaited<ReturnType<typeof anilistProvider.getDetail>> & { romajiTitle?: string };
 
-        // AnimeAV1 indexes by Romaji (e.g. "Shingeki no Kyojin", "Boku no Hero Academia")
+        // 1. Primary: AnimeAV1 (Romaji / display title)
         const candidates = [detail.romajiTitle, detail.title].filter(
           (t): t is string => Boolean(t && t.trim())
         );
@@ -219,13 +276,57 @@ export async function registerCatalogRoutes(app: FastifyInstance): Promise<void>
               candidateTitle,
               epNum,
               episodeId,
-              detail.type
+              detail.type,
+              'animeav1.com'
             );
             if (res.sources.length > 0) return res;
           } catch {
             // Try next title variant
           }
         }
+
+        // 2. Fallback ES: JKAnime
+        for (const candidateTitle of candidates) {
+          try {
+            const jkRes = await jkanimeProvider.resolveEpisodeByTitle(
+              candidateTitle,
+              epNum,
+              episodeId
+            );
+            if (jkRes && jkRes.sources.length > 0) return jkRes;
+          } catch {
+            // Try next title variant
+          }
+        }
+
+        // 3. Fallback Universal HLS: HiAnime (strict title match to never play wrong anime)
+        for (const candidateTitle of candidates) {
+          try {
+            const searchRes = await hiAnimeProvider.search(candidateTitle, 1);
+            const qTokens = candidateTitle
+              .toLowerCase()
+              .replace(/[^a-z0-9\s]/g, ' ')
+              .split(/\s+/)
+              .filter((w) => w.length > 2);
+            const first = searchRes.results.find((item) => {
+              const t = item.title.toLowerCase();
+              if (qTokens.length === 0) return t.includes(candidateTitle.toLowerCase());
+              const hits = qTokens.filter((w) => t.includes(w)).length;
+              return hits / qTokens.length >= 0.6;
+            });
+            if (first?.id) {
+              const eps = await hiAnimeProvider.getEpisodes(first.id);
+              const targetEp = eps.find((e) => e.number === epNum) ?? eps[0];
+              if (targetEp?.id) {
+                const hiRes = await hiAnimeProvider.getEpisodeStreams(targetEp.id, server, category);
+                if (hiRes.sources.length > 0) return hiRes;
+              }
+            }
+          } catch {
+            // Try next title variant
+          }
+        }
+
         return reply.code(404).send({ error: 'No matching video found for this anime title' });
       }
       if (lang === 'es') {

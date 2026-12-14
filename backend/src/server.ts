@@ -6,6 +6,8 @@ import { registerProxyRoutes } from './routes/proxy.ts';
 import { registerUserRoutes } from './routes/user.ts';
 import { registerDownloadRoutes } from './routes/downloads.ts';
 import { registerMovieRoutes } from './routes/movies.ts';
+import { registerNotificationRoutes } from './routes/notifications.ts';
+import { releaseTracker } from './services/releaseTracker.ts';
 
 export async function buildServer() {
   const app = Fastify({ logger: true });
@@ -26,6 +28,8 @@ export async function buildServer() {
   await registerUserRoutes(app);
   await registerDownloadRoutes(app);
   await registerMovieRoutes(app);
+  await registerNotificationRoutes(app);
+  releaseTracker.startPolling();
 
   return app;
 }

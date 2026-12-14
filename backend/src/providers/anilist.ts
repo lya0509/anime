@@ -1,5 +1,6 @@
 import type { AnimeDetail, AnimeSummary, ProviderLang } from '../../../packages/shared/src/anime.ts';
 import { config } from '../config.ts';
+import { cacheService } from '../services/cache.ts';
 
 interface AniListMedia {
   id: number;
@@ -87,11 +88,14 @@ function mapMedia(m: AniListMedia, lang: ProviderLang): AnimeSummary {
 }
 
 export const anilistProvider = {
-  async getTrending(lang: ProviderLang): Promise<{ spotlight: AnimeSummary[]; trending: AnimeSummary[] }> {
+  async getTrending(
+    lang: ProviderLang,
+    adultOnly = false
+  ): Promise<{ spotlight: AnimeSummary[]; trending: AnimeSummary[] }> {
     const query = `
       query ($page: Int, $perPage: Int) {
         Page(page: $page, perPage: $perPage) {
-          media(type: ANIME, sort: TRENDING_DESC) {
+          media(type: ANIME, isAdult: ${adultOnly ? 'true' : 'false'}, sort: ${adultOnly ? 'POPULARITY_DESC' : 'TRENDING_DESC'}) {
             id
             title { romaji english }
             coverImage { extraLarge large }
@@ -117,13 +121,14 @@ export const anilistProvider = {
   async search(
     q: string,
     lang: ProviderLang,
-    page = 1
+    page = 1,
+    adultOnly = false
   ): Promise<{ results: AnimeSummary[]; hasNextPage: boolean }> {
     const query = `
       query ($search: String, $page: Int, $perPage: Int) {
         Page(page: $page, perPage: $perPage) {
           pageInfo { hasNextPage }
-          media(type: ANIME, search: $search, sort: POPULARITY_DESC) {
+          media(type: ANIME, isAdult: ${adultOnly ? 'true' : 'false'}, search: $search, sort: POPULARITY_DESC) {
             id
             title { romaji english }
             coverImage { extraLarge large }
@@ -155,31 +160,57 @@ export const anilistProvider = {
   async getByGenre(
     genre: string,
     lang: ProviderLang,
-    page = 1
+    page = 1,
+    allowAdult = false
   ): Promise<{ results: AnimeSummary[]; hasNextPage: boolean }> {
-    const query = `
-      query ($genre: String, $page: Int, $perPage: Int) {
-        Page(page: $page, perPage: $perPage) {
-          pageInfo { hasNextPage }
-          media(type: ANIME, genre: $genre, sort: POPULARITY_DESC) {
-            id
-            title { romaji english }
-            coverImage { extraLarge large }
-            format
-            episodes
-            averageScore
+    if (genre === 'Hentai' && !allowAdult) {
+      return { results: [], hasNextPage: false };
+    }
+    const TAG_ALIASES: Record<string, string> = {
+      Harem: 'Male Harem',
+    };
+    const ANILIST_TAGS = new Set([
+      'Isekai',
+      'Shounen',
+      'Seinen',
+      'Shoujo',
+      'Josei',
+      'School',
+      'Martial Arts',
+      'Historical',
+      'Harem',
+      'Male Harem',
+    ]);
+    const effectiveValue = TAG_ALIASES[genre] ?? genre;
+    const filterField = ANILIST_TAGS.has(genre) ? 'tag' : 'genre';
+    const isAdultVal = allowAdult ? 'true' : 'false';
+    const cacheKey = `anilist:genre:${effectiveValue.toLowerCase()}:${lang}:a${isAdultVal}:p${page}`;
+
+    return cacheService.getOrSet(cacheKey, 3600, async () => {
+      const query = `
+        query ($genre: String, $page: Int, $perPage: Int) {
+          Page(page: $page, perPage: $perPage) {
+            pageInfo { hasNextPage }
+            media(type: ANIME, ${filterField}: $genre, isAdult: ${isAdultVal}, sort: POPULARITY_DESC) {
+              id
+              title { romaji english }
+              coverImage { extraLarge large }
+              format
+              episodes
+              averageScore
+            }
           }
         }
-      }
-    `;
-    const data = await queryAniList<{
-      Page: { pageInfo: { hasNextPage: boolean }; media: AniListMedia[] };
-    }>(query, { genre, page, perPage: 24 });
+      `;
+      const data = await queryAniList<{
+        Page: { pageInfo: { hasNextPage: boolean }; media: AniListMedia[] };
+      }>(query, { genre: effectiveValue, page, perPage: 24 });
 
-    return {
-      results: data.Page.media.map((m) => mapMedia(m, lang)),
-      hasNextPage: data.Page.pageInfo.hasNextPage,
-    };
+      return {
+        results: data.Page.media.map((m) => mapMedia(m, lang)),
+        hasNextPage: data.Page.pageInfo.hasNextPage,
+      };
+    });
   },
 
   async getDetail(anilistNumericId: number, lang: ProviderLang) {
@@ -355,32 +386,59 @@ export const anilistProvider = {
     match: 'all' | 'any',
     lang: ProviderLang
   ): Promise<{ anime: AnimeSummary | null }> {
-    const effectiveGenres =
-      genres.length === 0
+    const TAG_ALIASES: Record<string, string> = {
+      Harem: 'Male Harem',
+    };
+    const ANILIST_TAGS = new Set([
+      'Isekai',
+      'Shounen',
+      'Seinen',
+      'Shoujo',
+      'Josei',
+      'School',
+      'Martial Arts',
+      'Historical',
+      'Harem',
+      'Male Harem',
+    ]);
+
+    const mappedInput = genres.map((g) => TAG_ALIASES[g] ?? g);
+    const effectiveList =
+      mappedInput.length === 0
         ? []
         : match === 'any'
-          ? [genres[Math.floor(Math.random() * genres.length)]]
-          : genres;
+          ? [mappedInput[Math.floor(Math.random() * mappedInput.length)]]
+          : mappedInput;
+
+    const genreIn = effectiveList.filter((g) => !ANILIST_TAGS.has(g));
+    const tagIn = effectiveList.filter((g) => ANILIST_TAGS.has(g));
 
     const randomPage = Math.floor(Math.random() * 3) + 1;
     const query = `
-      query ($genres: [String], $page: Int) {
+      query ($genreIn: [String], $tagIn: [String], $page: Int) {
         Page(page: $page, perPage: 30) {
-          media(type: ANIME, isAdult: false, genre_in: $genres, sort: POPULARITY_DESC) {
+          media(type: ANIME, isAdult: false, genre_in: $genreIn, tag_in: $tagIn, sort: POPULARITY_DESC) {
             id
             title { romaji english }
             coverImage { extraLarge large }
             format
             episodes
             averageScore
+            genres
+            tags { name }
           }
         }
       }
     `;
 
     const fetchPage = async (page: number) =>
-      queryAniList<{ Page: { media: AniListMedia[] } }>(query, {
-        genres: effectiveGenres.length > 0 ? effectiveGenres : undefined,
+      queryAniList<{
+        Page: {
+          media: Array<AniListMedia & { genres?: string[]; tags?: Array<{ name: string }> }>;
+        };
+      }>(query, {
+        genreIn: genreIn.length > 0 ? genreIn : undefined,
+        tagIn: tagIn.length > 0 ? tagIn : undefined,
         page,
       });
 
@@ -388,7 +446,20 @@ export const anilistProvider = {
     if (!data.Page.media.length && randomPage > 1) {
       data = await fetchPage(1);
     }
-    const pool = data.Page.media;
+
+    let pool = data.Page.media;
+    // Strict client-side verification when match === 'all' so every selected genre/tag is guaranteed
+    if (match === 'all' && effectiveList.length > 0) {
+      pool = pool.filter((m) => {
+        const mGenres = new Set((m.genres ?? []).map((g) => g.toLowerCase()));
+        const mTags = new Set((m.tags ?? []).map((t) => t.name.toLowerCase()));
+        return effectiveList.every((req) => {
+          const lower = req.toLowerCase();
+          return mGenres.has(lower) || mTags.has(lower);
+        });
+      });
+    }
+
     if (!pool.length) return { anime: null };
     const picked = pool[Math.floor(Math.random() * pool.length)];
     return { anime: mapMedia(picked, lang) };

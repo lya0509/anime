@@ -5,6 +5,7 @@ import { config } from '../config.ts';
 import { downloadWorker } from '../services/downloadWorker.ts';
 import { anime1vProvider } from '../providers/anime1v.ts';
 import { anilistProvider } from '../providers/anilist.ts';
+import { hiAnimeProvider } from '../providers/hianime.ts';
 
 async function resolveDirectMediaUrl(urls: string[]): Promise<string | null> {
   const direct = urls.find((u) => u.includes('.m3u8') || u.endsWith('.mp4'));
@@ -64,6 +65,28 @@ export async function registerDownloadRoutes(app: FastifyInstance): Promise<void
       );
       if (tio?.streamUrl) {
         resolvedUrl = tio.streamUrl;
+      }
+
+      // Second fallback: HiAnime direct HLS (.m3u8)
+      if (!resolvedUrl) {
+        try {
+          const searchRes = await hiAnimeProvider.search(lookupTitle, 1);
+          const first = searchRes.results[0];
+          if (first?.id) {
+            const eps = await hiAnimeProvider.getEpisodes(first.id);
+            const targetEp =
+              eps.find((e) => e.number === (Number(episodeNumber) || 1)) ?? eps[0];
+            if (targetEp?.id) {
+              const streams = await hiAnimeProvider.getEpisodeStreams(targetEp.id);
+              const hlsSource = streams.sources.find((s) => s.isM3U8 || s.url.includes('.m3u8'));
+              if (hlsSource?.originalUrl || hlsSource?.url) {
+                resolvedUrl = hlsSource.originalUrl || hlsSource.url;
+              }
+            }
+          }
+        } catch {
+          // ignore fallback error
+        }
       }
     }
     if (!resolvedUrl) {
