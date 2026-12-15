@@ -403,14 +403,38 @@ async function resolveImdbId(slug: string, isSeries: boolean): Promise<string | 
   return preferred.id;
 }
 
+function buildEmbed69Source(
+  imdbId: string,
+  isSeries: boolean,
+  season: number,
+  episode: number
+): MovieServerSource {
+  if (isSeries) {
+    const epPad = String(episode).padStart(2, '0');
+    return {
+      url: `https://embed69.org/f/${imdbId}-${season}x${epPad}`,
+      quality: `Latino/ES · T${season} E${episode}`,
+      isM3U8: false,
+    };
+  }
+  return {
+    url: `https://embed69.org/f/${imdbId}`,
+    quality: 'Latino/ES · HD',
+    isM3U8: false,
+  };
+}
+
 function buildTmdbMirrors(
   tmdbId: string,
   isSeries: boolean,
   season: number,
-  episode: number
+  episode: number,
+  imdbId?: string | null
 ): MovieServerSource[] {
+  const latam = imdbId ? [buildEmbed69Source(imdbId, isSeries, season, episode)] : [];
   if (isSeries) {
     return [
+      ...latam,
       {
         url: `https://vidlink.pro/tv/${tmdbId}/${season}/${episode}`,
         quality: `VidLink · T${season} E${episode}`,
@@ -439,6 +463,7 @@ function buildTmdbMirrors(
     ];
   }
   return [
+    ...latam,
     {
       url: `https://vidlink.pro/movie/${tmdbId}`,
       quality: 'VidLink · HD',
@@ -791,14 +816,14 @@ export const peliApiProvider = {
 
     if (urlOrSlug.startsWith('tmdb://')) {
       const match = urlOrSlug.match(/^tmdb:\/\/(movie|tv)\/(\d+)$/);
+      const imdbId = await tmdbProvider.resolveImdbId(urlOrSlug);
       if (match) {
         const [, kind, tmdbId] = match;
         return {
-          sources: buildTmdbMirrors(tmdbId, kind === 'tv', safeSeason, safeEpisode),
+          sources: buildTmdbMirrors(tmdbId, kind === 'tv', safeSeason, safeEpisode, imdbId),
         };
       }
       const isSeries = urlOrSlug.startsWith('tmdb://tv/');
-      const imdbId = await tmdbProvider.resolveImdbId(urlOrSlug);
       if (!imdbId) return { sources: [] };
       return { sources: buildImdbMirrors(imdbId, isSeries, safeSeason, safeEpisode) };
     }
