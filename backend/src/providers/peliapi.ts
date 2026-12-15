@@ -183,20 +183,53 @@ async function translateToSpanish(text: string): Promise<string> {
   return clean;
 }
 
+const GENERIC_STOPWORDS = new Set([
+  'the', 'a', 'an', 'of', 'in', 'on', 'at', 'to', 'for', 'and', 'or', 'you', 'we', 'i',
+  'my', 'your', 'our', 'can', 'will', 'are', 'is', 'was', 'be', 'do', 'not', 'no', 'all',
+  'el', 'la', 'los', 'las', 'un', 'una', 'de', 'del', 'en', 'y', 'o', 'por', 'para',
+]);
+
 async function getRelatedTimeline(title: string, currentId: string): Promise<MovieItem[]> {
-  // Extract franchise keyword (e.g. "Batman Begins" -> "Batman", "The Dark Knight" -> "The Dark Knight")
-  const baseQuery = title
+  // Strip subtitle / sequel suffix to get the franchise stem
+  const stem = title
     .replace(/:\s.*$/, '')
-    .replace(/\s+(Part|Parte|Vol\.?|Volume|Chapter|Capítulo)\s+\w+$/i, '')
+    .replace(/\s+[-–—]\s.*$/, '')
+    .replace(/\s+(Part|Parte|Vol\.?|Volume|Chapter|Capítulo|Episode|Episodio)\s+\w+$/i, '')
     .replace(/\s+\d+$/, '')
     .trim();
-  const words = baseQuery.split(/\s+/).filter(Boolean);
-  const query = words.length > 2 ? words.slice(0, 2).join(' ') : baseQuery;
-  if (!query || query.length < 3) return [];
+
+  // Extract meaningful (non-stopword) tokens from the stem
+  const meaningful = stem
+    .toLowerCase()
+    .replace(/[^a-z0-9áéíóúñ\s]/gi, ' ')
+    .split(/\s+/)
+    .filter((w) => w.length >= 3 && !GENERIC_STOPWORDS.has(w));
+
+  if (meaningful.length === 0) return [];
+
+  // Use the full stem if concise (<= 3 words), otherwise only if it has a strong franchise prefix
+  const query = stem.split(/\s+/).length <= 3 ? stem : meaningful.slice(0, 2).join(' ');
+  if (query.length < 4) return [];
 
   const matches = await getCinemetaSearch(query);
+  const normalizedStem = stem.toLowerCase().trim();
+
   return matches
-    .filter((m) => m.id !== currentId && m.year)
+    .filter((m) => {
+      if (m.id === currentId || !m.year) return false;
+      const cand = m.title.toLowerCase();
+      // Must either contain the full franchise stem OR all meaningful tokens from the query
+      if (cand.includes(normalizedStem)) return true;
+      const queryTokens = query
+        .toLowerCase()
+        .replace(/[^a-z0-9áéíóúñ\s]/gi, ' ')
+        .split(/\s+/)
+        .filter((w) => w.length >= 3 && !GENERIC_STOPWORDS.has(w));
+      return (
+        queryTokens.length > 0 &&
+        queryTokens.every((tok) => new RegExp(`\\b${tok}\\b`, 'i').test(cand))
+      );
+    })
     .sort((a, b) => Number(a.year || 0) - Number(b.year || 0))
     .slice(0, 12);
 }
@@ -575,7 +608,7 @@ export const peliApiProvider = {
   },
 
   async getInfo(urlOrSlug: string): Promise<MovieDetail> {
-    const cacheKey = `movies:info:v3:${urlOrSlug}`;
+    const cacheKey = `movies:info:v4:${urlOrSlug}`;
     const cached = await cacheService.getJson<MovieDetail>(cacheKey);
     if (cached) return cached;
 

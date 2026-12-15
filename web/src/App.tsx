@@ -161,7 +161,20 @@ function EchadoApp() {
   const [moviesPage, setMoviesPage] = useState<number>(1);
   const [loadingMoreMovies, setLoadingMoreMovies] = useState<boolean>(false);
   const [movieQuery, setMovieQuery] = useState('');
-  const [activeMovie, setActiveMovie] = useState<MovieItem | null>(null);
+  const [activeMovie, setActiveMovie] = useState<MovieItem | null>(() => {
+    if (typeof window === 'undefined') return null;
+    const rawHash = window.location.hash || '';
+    if (!rawHash.startsWith('#/movie/')) return null;
+    const movieUrl = decodeURIComponent(rawHash.slice('#/movie/'.length));
+    if (!movieUrl) return null;
+    return {
+      id: movieUrl,
+      title: 'Cargando...',
+      poster: '',
+      url: movieUrl,
+      type: /\/serie\/|^imdb:\/\/tv\/|^tvmaze:\/\//i.test(movieUrl) ? 'Serie' : 'Película',
+    };
+  });
   const [randomGenres, setRandomGenres] = useState<string[]>([]);
   const [randomMatch, setRandomMatch] = useState<'all' | 'any'>('all');
   const [randomPick, setRandomPick] = useState<AnimeSummary | null>(null);
