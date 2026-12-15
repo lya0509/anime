@@ -1,5 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import { peliApiProvider } from '../providers/peliapi.ts';
+import { tmdbProvider } from '../providers/tmdb.ts';
 
 export async function registerMovieRoutes(app: FastifyInstance): Promise<void> {
   app.get<{ Querystring: { page?: string; type?: string; genre?: string } }>(
@@ -52,6 +53,17 @@ export async function registerMovieRoutes(app: FastifyInstance): Promise<void> {
       }
     }
   );
+
+  app.get<{ Querystring: { name?: string } }>('/api/v1/movies/person', async (req, reply) => {
+    const name = req.query.name?.trim();
+    if (!name) return reply.code(400).send({ error: 'Query parameter "name" is required' });
+    try {
+      return await tmdbProvider.getPersonCredits(name);
+    } catch (err) {
+      app.log.error(err);
+      return reply.code(502).send({ error: 'Failed to load person filmography' });
+    }
+  });
 
   app.get<{ Querystring: { url?: string } }>('/api/v1/movies/roku/stream', async (req, reply) => {
     const url = req.query.url?.trim();

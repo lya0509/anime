@@ -43,6 +43,30 @@ export function MovieDetailView({
   const [manualSeason, setManualSeason] = useState<number>(1);
   const [manualEpisode, setManualEpisode] = useState<number>(1);
 
+  // Actor/Director filmography view state
+  const [selectedPerson, setSelectedPerson] = useState<{
+    name: string;
+    photo: string;
+    items: MovieItem[];
+  } | null>(null);
+  const [loadingPerson, setLoadingPerson] = useState(false);
+  const [personFilter, setPersonFilter] = useState<'ALL' | 'MOVIE' | 'SERIES'>('ALL');
+
+  const openPerson = async (personName: string) => {
+    setSelectedPerson({ name: personName, photo: '', items: [] });
+    setPersonFilter('ALL');
+    setLoadingPerson(true);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    try {
+      const data = await api.getPersonFilmography(personName);
+      setSelectedPerson(data);
+    } catch {
+      setSelectedPerson({ name: personName, photo: '', items: [] });
+    } finally {
+      setLoadingPerson(false);
+    }
+  };
+
   // Player state (null = showing detail screen, non-null = showing video player)
   const [playingTarget, setPlayingTarget] = useState<{
     label: string;
@@ -63,6 +87,7 @@ export function MovieDetailView({
     setLoadingInfo(true);
     setDetail(null);
     setPlayingTarget(null);
+    setSelectedPerson(null);
     setSources([]);
     setSourceIdx(0);
     setSelectedSeason(1);
@@ -152,6 +177,123 @@ export function MovieDetailView({
   const title =
     detail?.title && !/^tt\d+$/i.test(detail.title.trim()) ? detail.title : movie.title;
   const year = detail?.year || movie.year;
+
+  // ── PERSON FILMOGRAPHY VIEW ─────────────────────────────────────────────────
+  if (selectedPerson) {
+    const isSeriesItem = (m: MovieItem) =>
+      m.type.toLowerCase().includes('serie') || /\/serie\/|^imdb:\/\/tv\/|^tmdb:\/\/tv\/|^tvmaze:\/\//i.test(m.url);
+    const moviesCount = selectedPerson.items.filter((m) => !isSeriesItem(m)).length;
+    const seriesCount = selectedPerson.items.filter(isSeriesItem).length;
+    const filtered =
+      personFilter === 'ALL'
+        ? selectedPerson.items
+        : personFilter === 'SERIES'
+          ? selectedPerson.items.filter(isSeriesItem)
+          : selectedPerson.items.filter((m) => !isSeriesItem(m));
+
+    return (
+      <div className="person-filmography-view">
+        <div className="top-action-bar">
+          <button className="btn-secondary" onClick={() => setSelectedPerson(null)}>
+            <ArrowLeft size={16} /> Volver a {title}
+          </button>
+        </div>
+
+        <section
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: '1.25rem',
+            flexWrap: 'wrap',
+            padding: '1.25rem 1.5rem',
+            borderRadius: '16px',
+            background: 'rgba(255,255,255,0.04)',
+            border: '1px solid rgba(255,255,255,0.08)',
+            marginBottom: '1.25rem',
+          }}
+        >
+          {selectedPerson.photo && (
+            <img
+              src={selectedPerson.photo}
+              alt={selectedPerson.name}
+              style={{
+                width: '84px',
+                height: '84px',
+                borderRadius: '999px',
+                objectFit: 'cover',
+                border: '2px solid var(--accent)',
+              }}
+            />
+          )}
+          <div>
+            <span className="hero-badge" style={{ marginBottom: '0.35rem', display: 'inline-block' }}>
+              Filmografía
+            </span>
+            <h1 style={{ margin: 0, fontSize: 'clamp(1.35rem, 2.8vw, 1.9rem)' }}>
+              {selectedPerson.name}
+            </h1>
+            <p style={{ margin: '0.25rem 0 0', color: 'var(--text-muted)', fontSize: '0.9rem' }}>
+              {loadingPerson
+                ? 'Buscando películas y series...'
+                : `${selectedPerson.items.length} títulos disponibles`}
+            </p>
+          </div>
+        </section>
+
+        {!loadingPerson && selectedPerson.items.length > 0 && (
+          <div className="categories-bar" style={{ marginBottom: '1rem' }}>
+            <span className="categories-label">Filtrar:</span>
+            <button
+              className={`category-pill ${personFilter === 'ALL' ? 'active' : ''}`}
+              onClick={() => setPersonFilter('ALL')}
+            >
+              Todos ({selectedPerson.items.length})
+            </button>
+            <button
+              className={`category-pill ${personFilter === 'MOVIE' ? 'active' : ''}`}
+              onClick={() => setPersonFilter('MOVIE')}
+            >
+              Películas ({moviesCount})
+            </button>
+            <button
+              className={`category-pill ${personFilter === 'SERIES' ? 'active' : ''}`}
+              onClick={() => setPersonFilter('SERIES')}
+            >
+              Series ({seriesCount})
+            </button>
+          </div>
+        )}
+
+        {loadingPerson ? (
+          <p style={{ color: 'var(--text-muted)' }}>Cargando filmografía de {selectedPerson.name}...</p>
+        ) : filtered.length === 0 ? (
+          <p style={{ color: 'var(--text-muted)' }}>No se encontraron títulos para este filtro.</p>
+        ) : (
+          <div className="anime-grid">
+            {filtered.map((item) => (
+              <article
+                key={item.id}
+                className="anime-card"
+                onClick={() => {
+                  setSelectedPerson(null);
+                  onSelectMovie?.(item);
+                }}
+              >
+                <img src={item.poster} alt={item.title} loading="lazy" />
+                <div className="anime-card-body">
+                  <div className="anime-card-title">{item.title}</div>
+                  <div className="anime-card-meta">
+                    <span>{item.type}</span>
+                    <span>{item.year ?? ''}</span>
+                  </div>
+                </div>
+              </article>
+            ))}
+          </div>
+        )}
+      </div>
+    );
+  }
 
   // ── PLAYER VIEW ─────────────────────────────────────────────────────────────
   if (playingTarget) {
@@ -593,31 +735,40 @@ export function MovieDetailView({
         >
           {detail?.directors && detail.directors.length > 0 && (
             <div>
-              <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginBottom: '0.35rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+              <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginBottom: '0.45rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
                 Dirección
               </div>
-              <div style={{ fontWeight: 600 }}>{detail.directors.join(', ')}</div>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem' }}>
+                {detail.directors.map((dir) => (
+                  <button
+                    key={dir}
+                    type="button"
+                    className="category-pill"
+                    onClick={() => void openPerson(dir)}
+                    title={`Ver filmografía de ${dir}`}
+                  >
+                    {dir}
+                  </button>
+                ))}
+              </div>
             </div>
           )}
           {detail?.cast && detail.cast.length > 0 && (
             <div>
               <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginBottom: '0.45rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-                Reparto principal
+                Reparto principal (clic para ver filmografía)
               </div>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem' }}>
                 {detail.cast.map((actor) => (
-                  <span
+                  <button
                     key={actor}
-                    style={{
-                      fontSize: '0.82rem',
-                      padding: '0.25rem 0.65rem',
-                      borderRadius: '999px',
-                      background: 'rgba(255,255,255,0.06)',
-                      border: '1px solid rgba(255,255,255,0.1)',
-                    }}
+                    type="button"
+                    className="category-pill"
+                    onClick={() => void openPerson(actor)}
+                    title={`Ver películas y series de ${actor}`}
                   >
                     {actor}
-                  </span>
+                  </button>
                 ))}
               </div>
             </div>

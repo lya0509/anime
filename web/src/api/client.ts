@@ -214,6 +214,12 @@ export const api = {
     return request<MovieDetail>(`/movies/info?url=${encodeURIComponent(url)}`);
   },
 
+  getPersonFilmography(name: string) {
+    return request<{ name: string; photo: string; items: MovieItem[] }>(
+      `/movies/person?name=${encodeURIComponent(name)}`
+    );
+  },
+
   getMovieServers(url: string, season?: number, episode?: number) {
     const params = new URLSearchParams({ url });
     if (season) params.set('season', String(season));

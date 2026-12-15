@@ -184,6 +184,52 @@ export const tmdbProvider = {
     return results;
   },
 
+  async getPersonCredits(name: string): Promise<{
+    name: string;
+    photo: string;
+    items: MovieItem[];
+  }> {
+    if (!this.isEnabled()) return { name, photo: '', items: [] };
+    const cacheKey = `tmdb:person:${name.trim().toLowerCase()}`;
+    const cached = await cacheService.getJson<{ name: string; photo: string; items: MovieItem[] }>(cacheKey);
+    if (cached) return cached;
+
+    const search = await tmdbFetch<{
+      results?: Array<{ id: number; name: string; profile_path?: string | null }>;
+    }>('/search/person', { query: name.trim(), page: '1' });
+
+    const person = search?.results?.[0];
+    if (!person?.id) return { name, photo: '', items: [] };
+
+    const credits = await tmdbFetch<{
+      cast?: Array<TmdbListResult & { popularity?: number; vote_count?: number }>;
+      crew?: Array<TmdbListResult & { job?: string; popularity?: number; vote_count?: number }>;
+    }>(`/person/${person.id}/combined_credits`);
+
+    const rawAll = [
+      ...(credits?.cast ?? []),
+      ...(credits?.crew ?? []).filter((c) => c.job === 'Director'),
+    ].sort((a, b) => (b.popularity ?? 0) - (a.popularity ?? 0));
+
+    const seen = new Set<string>();
+    const items: MovieItem[] = [];
+    for (const raw of rawAll) {
+      const mapped = mapTmdbItem(raw);
+      if (!mapped || seen.has(mapped.id)) continue;
+      seen.add(mapped.id);
+      items.push(mapped);
+      if (items.length >= 48) break;
+    }
+
+    const result = {
+      name: person.name || name,
+      photo: person.profile_path ? `${TMDB_IMG}${person.profile_path}` : '',
+      items,
+    };
+    await cacheService.setJson(cacheKey, result, 3600);
+    return result;
+  },
+
   async resolveImdbId(tmdbUrl: string): Promise<string | null> {
     const match = tmdbUrl.match(/^tmdb:\/\/(movie|tv)\/(\d+)$/);
     if (!match) return null;
