@@ -190,7 +190,7 @@ export const tmdbProvider = {
     items: MovieItem[];
   }> {
     if (!this.isEnabled()) return { name, photo: '', items: [] };
-    const cacheKey = `tmdb:person:v2:${name.trim().toLowerCase()}`;
+    const cacheKey = `tmdb:person:v3:${name.trim().toLowerCase()}`;
     const cached = await cacheService.getJson<{ name: string; photo: string; items: MovieItem[] }>(cacheKey);
     if (cached) return cached;
 
@@ -224,7 +224,6 @@ export const tmdbProvider = {
       if (!mapped || seen.has(mapped.id)) continue;
       seen.add(mapped.id);
       items.push(mapped);
-      if (items.length >= 100) break;
     }
 
     const result = {

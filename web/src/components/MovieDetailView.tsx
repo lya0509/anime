@@ -51,10 +51,12 @@ export function MovieDetailView({
   } | null>(null);
   const [loadingPerson, setLoadingPerson] = useState(false);
   const [personFilter, setPersonFilter] = useState<'ALL' | 'MOVIE' | 'SERIES'>('ALL');
+  const [personVisibleCount, setPersonVisibleCount] = useState(24);
 
   const openPerson = async (personName: string) => {
     setSelectedPerson({ name: personName, photo: '', items: [] });
     setPersonFilter('ALL');
+    setPersonVisibleCount(24);
     setLoadingPerson(true);
     window.scrollTo({ top: 0, behavior: 'smooth' });
     try {
@@ -245,19 +247,28 @@ export function MovieDetailView({
             <span className="categories-label">Filtrar:</span>
             <button
               className={`category-pill ${personFilter === 'ALL' ? 'active' : ''}`}
-              onClick={() => setPersonFilter('ALL')}
+              onClick={() => {
+                setPersonFilter('ALL');
+                setPersonVisibleCount(24);
+              }}
             >
               Todos ({selectedPerson.items.length})
             </button>
             <button
               className={`category-pill ${personFilter === 'MOVIE' ? 'active' : ''}`}
-              onClick={() => setPersonFilter('MOVIE')}
+              onClick={() => {
+                setPersonFilter('MOVIE');
+                setPersonVisibleCount(24);
+              }}
             >
               Películas ({moviesCount})
             </button>
             <button
               className={`category-pill ${personFilter === 'SERIES' ? 'active' : ''}`}
-              onClick={() => setPersonFilter('SERIES')}
+              onClick={() => {
+                setPersonFilter('SERIES');
+                setPersonVisibleCount(24);
+              }}
             >
               Series ({seriesCount})
             </button>
@@ -269,27 +280,39 @@ export function MovieDetailView({
         ) : filtered.length === 0 ? (
           <p style={{ color: 'var(--text-muted)' }}>No se encontraron títulos para este filtro.</p>
         ) : (
-          <div className="anime-grid">
-            {filtered.map((item) => (
-              <article
-                key={item.id}
-                className="anime-card"
-                onClick={() => {
-                  setSelectedPerson(null);
-                  onSelectMovie?.(item);
-                }}
-              >
-                <img src={item.poster} alt={item.title} loading="lazy" />
-                <div className="anime-card-body">
-                  <div className="anime-card-title">{item.title}</div>
-                  <div className="anime-card-meta">
-                    <span>{item.type}</span>
-                    <span>{item.year ?? ''}</span>
+          <>
+            <div className="anime-grid">
+              {filtered.slice(0, personVisibleCount).map((item) => (
+                <article
+                  key={item.id}
+                  className="anime-card"
+                  onClick={() => {
+                    setSelectedPerson(null);
+                    onSelectMovie?.(item);
+                  }}
+                >
+                  <img src={item.poster} alt={item.title} loading="lazy" />
+                  <div className="anime-card-body">
+                    <div className="anime-card-title">{item.title}</div>
+                    <div className="anime-card-meta">
+                      <span>{item.type}</span>
+                      <span>{item.year ?? ''}</span>
+                    </div>
                   </div>
-                </div>
-              </article>
-            ))}
-          </div>
+                </article>
+              ))}
+            </div>
+            {filtered.length > personVisibleCount && (
+              <div style={{ display: 'flex', justifyContent: 'center', marginTop: '1.5rem' }}>
+                <button
+                  className="btn-primary"
+                  onClick={() => setPersonVisibleCount((prev) => prev + 24)}
+                >
+                  Cargar más (mostrando {personVisibleCount} de {filtered.length})
+                </button>
+              </div>
+            )}
+          </>
         )}
       </div>
     );
