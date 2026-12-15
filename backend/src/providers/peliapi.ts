@@ -403,6 +403,70 @@ async function resolveImdbId(slug: string, isSeries: boolean): Promise<string | 
   return preferred.id;
 }
 
+function buildTmdbMirrors(
+  tmdbId: string,
+  isSeries: boolean,
+  season: number,
+  episode: number
+): MovieServerSource[] {
+  if (isSeries) {
+    return [
+      {
+        url: `https://vidlink.pro/tv/${tmdbId}/${season}/${episode}`,
+        quality: `VidLink · T${season} E${episode}`,
+        isM3U8: false,
+      },
+      {
+        url: `https://player.videasy.net/tv/${tmdbId}/${season}/${episode}`,
+        quality: `Videasy · T${season} E${episode}`,
+        isM3U8: false,
+      },
+      {
+        url: `https://www.2embed.cc/embedtv/${tmdbId}&s=${season}&e=${episode}`,
+        quality: `2Embed · T${season} E${episode}`,
+        isM3U8: false,
+      },
+      {
+        url: `https://vidsrc.me/embed/tv?tmdb=${tmdbId}&season=${season}&episode=${episode}`,
+        quality: `VidSrc · T${season} E${episode}`,
+        isM3U8: false,
+      },
+      {
+        url: `https://multiembed.mov/?video_id=${tmdbId}&tmdb=1&s=${season}&e=${episode}`,
+        quality: `SuperEmbed · T${season} E${episode}`,
+        isM3U8: false,
+      },
+    ];
+  }
+  return [
+    {
+      url: `https://vidlink.pro/movie/${tmdbId}`,
+      quality: 'VidLink · HD',
+      isM3U8: false,
+    },
+    {
+      url: `https://player.videasy.net/movie/${tmdbId}`,
+      quality: 'Videasy · HD',
+      isM3U8: false,
+    },
+    {
+      url: `https://www.2embed.cc/embed/${tmdbId}`,
+      quality: '2Embed · HD',
+      isM3U8: false,
+    },
+    {
+      url: `https://vidsrc.me/embed/movie?tmdb=${tmdbId}`,
+      quality: 'VidSrc · HD',
+      isM3U8: false,
+    },
+    {
+      url: `https://multiembed.mov/?video_id=${tmdbId}&tmdb=1`,
+      quality: 'SuperEmbed · HD',
+      isM3U8: false,
+    },
+  ];
+}
+
 function buildImdbMirrors(
   imdbId: string,
   isSeries: boolean,
@@ -412,18 +476,13 @@ function buildImdbMirrors(
   if (isSeries) {
     return [
       {
-        url: `https://vidsrc.xyz/embed/tv/${imdbId}/${season}/${episode}`,
+        url: `https://vidsrc.me/embed/tv?imdb=${imdbId}&season=${season}&episode=${episode}`,
         quality: `VidSrc · T${season} E${episode}`,
         isM3U8: false,
       },
       {
-        url: `https://vidsrc.cc/v2/embed/tv/${imdbId}/${season}/${episode}`,
-        quality: `VidSrc.cc · T${season} E${episode}`,
-        isM3U8: false,
-      },
-      {
-        url: `https://player.autoembed.cc/embed/tv/${imdbId}/${season}/${episode}`,
-        quality: `AutoEmbed · T${season} E${episode}`,
+        url: `https://www.2embed.cc/embedtv/${imdbId}&s=${season}&e=${episode}`,
+        quality: `2Embed · T${season} E${episode}`,
         isM3U8: false,
       },
       {
@@ -435,18 +494,13 @@ function buildImdbMirrors(
   }
   return [
     {
-      url: `https://vidsrc.xyz/embed/movie/${imdbId}`,
+      url: `https://vidsrc.me/embed/movie?imdb=${imdbId}`,
       quality: 'VidSrc · HD',
       isM3U8: false,
     },
     {
-      url: `https://vidsrc.cc/v2/embed/movie/${imdbId}`,
-      quality: 'VidSrc.cc · HD',
-      isM3U8: false,
-    },
-    {
-      url: `https://player.autoembed.cc/embed/movie/${imdbId}`,
-      quality: 'AutoEmbed · HD',
+      url: `https://www.2embed.cc/embed/${imdbId}`,
+      quality: '2Embed · HD',
       isM3U8: false,
     },
     {
@@ -736,6 +790,13 @@ export const peliApiProvider = {
     const safeEpisode = Math.max(1, Number(episode) || 1);
 
     if (urlOrSlug.startsWith('tmdb://')) {
+      const match = urlOrSlug.match(/^tmdb:\/\/(movie|tv)\/(\d+)$/);
+      if (match) {
+        const [, kind, tmdbId] = match;
+        return {
+          sources: buildTmdbMirrors(tmdbId, kind === 'tv', safeSeason, safeEpisode),
+        };
+      }
       const isSeries = urlOrSlug.startsWith('tmdb://tv/');
       const imdbId = await tmdbProvider.resolveImdbId(urlOrSlug);
       if (!imdbId) return { sources: [] };
