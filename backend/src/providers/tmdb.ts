@@ -190,7 +190,7 @@ export const tmdbProvider = {
     items: MovieItem[];
   }> {
     if (!this.isEnabled()) return { name, photo: '', items: [] };
-    const cacheKey = `tmdb:person:${name.trim().toLowerCase()}`;
+    const cacheKey = `tmdb:person:v2:${name.trim().toLowerCase()}`;
     const cached = await cacheService.getJson<{ name: string; photo: string; items: MovieItem[] }>(cacheKey);
     if (cached) return cached;
 
@@ -202,14 +202,20 @@ export const tmdbProvider = {
     if (!person?.id) return { name, photo: '', items: [] };
 
     const credits = await tmdbFetch<{
-      cast?: Array<TmdbListResult & { popularity?: number; vote_count?: number }>;
-      crew?: Array<TmdbListResult & { job?: string; popularity?: number; vote_count?: number }>;
+      cast?: Array<TmdbListResult & { genre_ids?: number[]; popularity?: number; vote_count?: number }>;
+      crew?: Array<TmdbListResult & { genre_ids?: number[]; job?: string; popularity?: number; vote_count?: number }>;
     }>(`/person/${person.id}/combined_credits`);
+
+    // Filter out talk shows (10767) and news (10763) so real movies & scripted series come first
+    const isTalkOrNews = (g?: number[]) =>
+      Array.isArray(g) && (g.includes(10767) || g.includes(10763));
 
     const rawAll = [
       ...(credits?.cast ?? []),
       ...(credits?.crew ?? []).filter((c) => c.job === 'Director'),
-    ].sort((a, b) => (b.popularity ?? 0) - (a.popularity ?? 0));
+    ]
+      .filter((c) => !isTalkOrNews(c.genre_ids))
+      .sort((a, b) => (b.vote_count ?? 0) - (a.vote_count ?? 0));
 
     const seen = new Set<string>();
     const items: MovieItem[] = [];
@@ -218,7 +224,7 @@ export const tmdbProvider = {
       if (!mapped || seen.has(mapped.id)) continue;
       seen.add(mapped.id);
       items.push(mapped);
-      if (items.length >= 48) break;
+      if (items.length >= 100) break;
     }
 
     const result = {
