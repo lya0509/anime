@@ -142,6 +142,7 @@ services:
       ANIME1V_SCRAPER_URL: http://anime1v-api:3003
       PELI_API_URL: http://peli-api:3004
       JKANIME_SCRAPER_URL: http://jkanime-api:3005
+      TMDB_API_KEY: ${TMDB_API_KEY:-}
     ports:
       - "4000:4000"
     volumes:

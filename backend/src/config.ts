@@ -9,6 +9,7 @@ export const config = {
   jkanimeScraperUrl: (process.env.JKANIME_SCRAPER_URL ?? 'http://jkanime-api:3005').replace(/\/+$/, ''),
   anilistApiUrl: process.env.ANILIST_API_URL ?? 'https://graphql.anilist.co',
   jikanApiUrl: (process.env.JIKAN_API_URL ?? 'https://api.jikan.moe/v4').replace(/\/+$/, ''),
+  tmdbApiKey: (process.env.TMDB_API_KEY ?? '').trim(),
   redisUrl: process.env.REDIS_URL ?? 'redis://redis:6379',
   defaultUserAgent:
     'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',

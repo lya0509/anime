@@ -54,7 +54,7 @@ export function MovieDetailView({
   const [loadingServers, setLoadingServers] = useState(false);
 
   const isSeriesFallback =
-    /\/serie\//i.test(movie.url) ||
+    /\/serie\/|^imdb:\/\/tv\/|^tmdb:\/\/tv\/|^tvmaze:\/\//i.test(movie.url) ||
     movie.type.toLowerCase().includes('serie') ||
     movie.type.toLowerCase() === 'tv';
 

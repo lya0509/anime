@@ -172,7 +172,7 @@ function EchadoApp() {
       title: 'Cargando...',
       poster: '',
       url: movieUrl,
-      type: /\/serie\/|^imdb:\/\/tv\/|^tvmaze:\/\//i.test(movieUrl) ? 'Serie' : 'Película',
+      type: /\/serie\/|^imdb:\/\/tv\/|^tmdb:\/\/tv\/|^tvmaze:\/\//i.test(movieUrl) ? 'Serie' : 'Película',
     };
   });
   const [randomGenres, setRandomGenres] = useState<string[]>([]);
@@ -1317,7 +1317,7 @@ function EchadoApp() {
                         ? moviesFavorites
                         : moviesList;
                     const isSeriesItem = (m: MovieItem) =>
-                      m.type.toLowerCase().includes('serie') || /\/serie\/|^imdb:\/\/tv\/|^tvmaze:\/\//i.test(m.url);
+                      m.type.toLowerCase().includes('serie') || /\/serie\/|^imdb:\/\/tv\/|^tmdb:\/\/tv\/|^tvmaze:\/\//i.test(m.url);
                     const moviesCount = baseMovies.filter((m) => !isSeriesItem(m)).length;
                     const seriesCount = baseMovies.filter((m) => isSeriesItem(m)).length;
                     const filteredMovies =
@@ -1799,7 +1799,7 @@ function EchadoApp() {
                         ? moviesFavorites
                         : moviesList;
                     const isSeriesItem = (m: MovieItem) =>
-                      m.type.toLowerCase().includes('serie') || /\/serie\/|^imdb:\/\/tv\/|^tvmaze:\/\//i.test(m.url);
+                      m.type.toLowerCase().includes('serie') || /\/serie\/|^imdb:\/\/tv\/|^tmdb:\/\/tv\/|^tvmaze:\/\//i.test(m.url);
                     const moviesCount = baseMovies.filter((m) => !isSeriesItem(m)).length;
                     const seriesCount = baseMovies.filter((m) => isSeriesItem(m)).length;
                     const filteredMovies =
@@ -2378,7 +2378,7 @@ function EchadoApp() {
                         ? moviesFavorites
                         : moviesList;
                     const isSeriesItem = (m: MovieItem) =>
-                      m.type.toLowerCase().includes('serie') || /\/serie\/|^imdb:\/\/tv\/|^tvmaze:\/\//i.test(m.url);
+                      m.type.toLowerCase().includes('serie') || /\/serie\/|^imdb:\/\/tv\/|^tmdb:\/\/tv\/|^tvmaze:\/\//i.test(m.url);
                     const moviesCount = baseMovies.filter((m) => !isSeriesItem(m)).length;
                     const seriesCount = baseMovies.filter((m) => isSeriesItem(m)).length;
                     const filteredMovies =

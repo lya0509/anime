@@ -1,5 +1,6 @@
 import { config } from '../config.ts';
 import { cacheService } from '../services/cache.ts';
+import { tmdbProvider } from './tmdb.ts';
 
 export interface MovieItem {
   id: string;
@@ -548,23 +549,13 @@ export const peliApiProvider = {
     const params = new URLSearchParams({ page: String(page) });
     if (type && (type === 'movie' || type === 'series')) params.set('type', type);
     if (genre && genre.trim()) params.set('genre', genre.trim().toLowerCase());
-    const cacheKey = `movies:catalog:v2:${params.toString()}`;
+    const cacheKey = `movies:catalog:v3:${tmdbProvider.isEnabled() ? 'tmdb' : 'cinemeta'}:${params.toString()}`;
     const cached = await cacheService.getJson<{ items: MovieItem[] }>(cacheKey);
     if (cached && cached.items.length > 0) return cached;
 
     let items: MovieItem[] = [];
-    try {
-      const data = await fetchJson<{
-        data?: RawPeliItem[] | { items?: RawPeliItem[]; results?: RawPeliItem[] };
-        items?: RawPeliItem[];
-        results?: RawPeliItem[];
-      }>(`/api/v1/content/catalog?${params.toString()}`, 4500);
-      const list = Array.isArray(data.data)
-        ? data.data
-        : data.data?.items ?? data.data?.results ?? data.items ?? data.results ?? [];
-      items = list.map(mapMovie);
-    } catch {
-      items = [];
+    if (tmdbProvider.isEnabled()) {
+      items = await tmdbProvider.getCatalog(page, type, genre);
     }
 
     if (items.length === 0) {
@@ -579,11 +570,17 @@ export const peliApiProvider = {
   },
 
   async search(q: string): Promise<{ results: MovieItem[] }> {
-    const cacheKey = `movies:search:v2:${q.toLowerCase()}`;
+    const cacheKey = `movies:search:v3:${tmdbProvider.isEnabled() ? 'tmdb' : 'cinemeta'}:${q.toLowerCase()}`;
     const cached = await cacheService.getJson<{ results: MovieItem[] }>(cacheKey);
     if (cached && cached.results.length > 0) return cached;
 
-    let results = await getCinemetaSearch(q);
+    let results: MovieItem[] = [];
+    if (tmdbProvider.isEnabled()) {
+      results = await tmdbProvider.search(q);
+    }
+    if (results.length === 0) {
+      results = await getCinemetaSearch(q);
+    }
 
     if (results.length === 0) {
       try {
@@ -608,9 +605,18 @@ export const peliApiProvider = {
   },
 
   async getInfo(urlOrSlug: string): Promise<MovieDetail> {
-    const cacheKey = `movies:info:v4:${urlOrSlug}`;
+    const cacheKey = `movies:info:v5:${urlOrSlug}`;
     const cached = await cacheService.getJson<MovieDetail>(cacheKey);
     if (cached) return cached;
+
+    // 0. TMDB URL (official Spanish metadata, HD posters, official Saga collections, and seasons)
+    if (urlOrSlug.startsWith('tmdb://')) {
+      const tmdbDetail = await tmdbProvider.getInfo(urlOrSlug);
+      if (tmdbDetail) {
+        await cacheService.setJson(cacheKey, tmdbDetail, 600);
+        return tmdbDetail;
+      }
+    }
 
     // 1. IMDb Movie or Series URL -> Cinemeta full metadata (synopsis, rating, genres, seasons/episodes)
     if (urlOrSlug.startsWith('imdb://movie/') || urlOrSlug.startsWith('imdb://tv/')) {
@@ -728,6 +734,13 @@ export const peliApiProvider = {
   ): Promise<{ sources: MovieServerSource[] }> {
     const safeSeason = Math.max(1, Number(season) || 1);
     const safeEpisode = Math.max(1, Number(episode) || 1);
+
+    if (urlOrSlug.startsWith('tmdb://')) {
+      const isSeries = urlOrSlug.startsWith('tmdb://tv/');
+      const imdbId = await tmdbProvider.resolveImdbId(urlOrSlug);
+      if (!imdbId) return { sources: [] };
+      return { sources: buildImdbMirrors(imdbId, isSeries, safeSeason, safeEpisode) };
+    }
 
     if (urlOrSlug.startsWith('imdb://movie/')) {
       const imdbId = urlOrSlug.replace('imdb://movie/', '').trim();
