@@ -75,6 +75,38 @@ export interface MovieItem {
   provider?: string;
 }
 
+export interface MovieEpisode {
+  number: number;
+  title: string;
+  season: number;
+  url?: string;
+}
+
+export interface MovieSeason {
+  number: number;
+  name: string;
+  episodes: MovieEpisode[];
+}
+
+export interface MovieServerSource {
+  url: string;
+  quality: string;
+  isM3U8: boolean;
+}
+
+export interface MovieDetail extends MovieItem {
+  synopsis: string;
+  rating?: string | null;
+  runtime?: string | null;
+  genres: string[];
+  cast: string[];
+  directors: string[];
+  isSeries: boolean;
+  seasons: MovieSeason[];
+  servers: MovieServerSource[];
+  related?: MovieItem[];
+}
+
 export const api = {
   getTrending(lang: ProviderLang, adult = false) {
     const qs = adult ? `&adult=true` : '';
@@ -178,10 +210,15 @@ export const api = {
     return request<{ results: MovieItem[] }>(`/movies/search?q=${encodeURIComponent(q)}`);
   },
 
-  getMovieServers(url: string) {
-    return request<{ sources: Array<{ url: string; quality: string; isM3U8: boolean }> }>(
-      `/movies/servers?url=${encodeURIComponent(url)}`
-    );
+  getMovieInfo(url: string) {
+    return request<MovieDetail>(`/movies/info?url=${encodeURIComponent(url)}`);
+  },
+
+  getMovieServers(url: string, season?: number, episode?: number) {
+    const params = new URLSearchParams({ url });
+    if (season) params.set('season', String(season));
+    if (episode) params.set('episode', String(episode));
+    return request<{ sources: MovieServerSource[] }>(`/movies/servers?${params.toString()}`);
   },
 
   getNotifications() {

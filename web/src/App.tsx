@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useEffect, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
   Calendar,
@@ -31,6 +31,7 @@ import {
 } from './api/client.ts';
 import { ThemeProvider, useThemePrefs } from './context/ThemeContext.tsx';
 import { IntroSplash } from './components/IntroSplash.tsx';
+import { MovieDetailView } from './components/MovieDetailView.tsx';
 import { NotificationsBell } from './components/NotificationsBell.tsx';
 
 const ThemeStudio = lazy(() =>
@@ -113,7 +114,18 @@ const CATEGORIES = [
 
 function EchadoApp() {
   const { prefs, updatePrefs, isBgmPlaying, toggleBgm } = useThemePrefs();
-  const [showIntro, setShowIntro] = useState(true);
+  const [showIntro, setShowIntro] = useState(() => {
+    try {
+      const seen = sessionStorage.getItem('echado_intro_seen');
+      if (!seen) {
+        sessionStorage.setItem('echado_intro_seen', '1');
+        return true;
+      }
+      return false;
+    } catch {
+      return false;
+    }
+  });
   const [introMode, setIntroMode] = useState<'ANIME' | 'PELÍCULAS'>('ANIME');
   const [lang, setLang] = useState<ProviderLang>('es');
   const [studioOpen, setStudioOpen] = useState(false);
@@ -130,7 +142,9 @@ function EchadoApp() {
   const [myListTab, setMyListTab] = useState<'favorites' | 'continue' | 'completed'>('favorites');
   const [showScheduleView, setShowScheduleView] = useState(false);
   const [showCategoriesView, setShowCategoriesView] = useState(false);
-  const [showMoviesView, setShowMoviesView] = useState(false);
+  const [showMoviesView, setShowMoviesView] = useState(() =>
+    typeof window !== 'undefined' && window.location.hash.startsWith('#/movie')
+  );
   const [moviesList, setMoviesList] = useState<MovieItem[]>([]);
   const [moviesFavorites, setMoviesFavorites] = useState<MovieItem[]>(() => {
     try {
@@ -142,14 +156,12 @@ function EchadoApp() {
   });
   const [moviesSubView, setMoviesSubView] = useState<'home' | 'categories' | 'favorites'>('home');
   const [movieCategoryFilter, setMovieCategoryFilter] = useState<string>('ALL');
+  const [movieTypeFilter, setMovieTypeFilter] = useState<'ALL' | 'MOVIE' | 'SERIES'>('ALL');
   const [movieGenreFilter, setMovieGenreFilter] = useState<string>('');
   const [moviesPage, setMoviesPage] = useState<number>(1);
   const [loadingMoreMovies, setLoadingMoreMovies] = useState<boolean>(false);
   const [movieQuery, setMovieQuery] = useState('');
   const [activeMovie, setActiveMovie] = useState<MovieItem | null>(null);
-  const [movieSources, setMovieSources] = useState<Array<{ url: string; quality: string; isM3U8: boolean }>>([]);
-  const [movieLoading, setMovieLoading] = useState(false);
-  const [movieSourceIdx, setMovieSourceIdx] = useState(0);
   const [randomGenres, setRandomGenres] = useState<string[]>([]);
   const [randomMatch, setRandomMatch] = useState<'all' | 'any'>('all');
   const [randomPick, setRandomPick] = useState<AnimeSummary | null>(null);
@@ -188,11 +200,104 @@ function EchadoApp() {
   const [activeDownload, setActiveDownload] = useState<DownloadJob | null>(null);
   const [loading, setLoading] = useState(false);
 
+  const hashInitializedRef = useRef(false);
+
   useEffect(() => {
     document.title = showMoviesView
       ? 'Echado — Películas y Series'
       : 'Echado — Streaming Personal de Anime';
   }, [showMoviesView]);
+
+  // Restore view from URL hash on initial load and browser Back/Forward
+  useEffect(() => {
+    const applyHashRoute = () => {
+      const rawHash = window.location.hash || '#/';
+      if (rawHash.startsWith('#/movie/')) {
+        const movieUrl = decodeURIComponent(rawHash.slice('#/movie/'.length));
+        if (movieUrl) {
+          setSelectedAnime(null);
+          setActiveEpisode(null);
+          setShowMoviesView(true);
+          setActiveMovie((prev) =>
+            prev?.url === movieUrl
+              ? prev
+              : {
+                  id: movieUrl,
+                  title: 'Cargando...',
+                  poster: '',
+                  url: movieUrl,
+                  type: /\/serie\/|^imdb:\/\/tv\/|^tvmaze:\/\//i.test(movieUrl)
+                    ? 'Serie'
+                    : 'Película',
+                }
+          );
+          if (moviesList.length === 0) {
+            api
+              .getMoviesCatalog(1)
+              .then((data) => setMoviesList(data.items))
+              .catch(() => {});
+          }
+        }
+      } else if (rawHash.startsWith('#/movies')) {
+        setSelectedAnime(null);
+        setActiveEpisode(null);
+        setActiveMovie(null);
+        setShowMoviesView(true);
+        if (moviesList.length === 0) {
+          setLoading(true);
+          api
+            .getMoviesCatalog(1)
+            .then((data) => setMoviesList(data.items))
+            .catch(() => {})
+            .finally(() => setLoading(false));
+        }
+      } else if (rawHash.startsWith('#/anime/')) {
+        const animeId = decodeURIComponent(rawHash.slice('#/anime/'.length));
+        if (animeId) {
+          setShowMoviesView(false);
+          setActiveMovie(null);
+          setSelectedAnime((prev) => {
+            if (prev?.id === animeId) return prev;
+            void openAnime({
+              id: animeId,
+              title: 'Cargando...',
+              poster: '',
+              type: 'TV',
+              provider: lang === 'es' ? 'animeflv' : 'hianime',
+              lang,
+            });
+            return prev;
+          });
+        }
+      } else {
+        setShowMoviesView(false);
+        setActiveMovie(null);
+        setSelectedAnime(null);
+        setActiveEpisode(null);
+      }
+    };
+
+    applyHashRoute();
+    hashInitializedRef.current = true;
+    window.addEventListener('hashchange', applyHashRoute);
+    return () => window.removeEventListener('hashchange', applyHashRoute);
+  }, []);
+
+  // Sync current view state to URL hash so reload (F5) stays on the same page
+  useEffect(() => {
+    if (!hashInitializedRef.current) return;
+    let targetHash = '#/';
+    if (showMoviesView && activeMovie) {
+      targetHash = `#/movie/${encodeURIComponent(activeMovie.url)}`;
+    } else if (showMoviesView) {
+      targetHash = '#/movies';
+    } else if (selectedAnime) {
+      targetHash = `#/anime/${encodeURIComponent(selectedAnime.id)}`;
+    }
+    if (window.location.hash !== targetHash) {
+      window.location.hash = targetHash;
+    }
+  }, [showMoviesView, activeMovie?.url, selectedAnime?.id]);
 
   useEffect(() => {
     setLoading(true);
@@ -373,19 +478,9 @@ function EchadoApp() {
     }
   };
 
-  const openMoviePlayer = async (movie: MovieItem) => {
+  const openMoviePlayer = (movie: MovieItem) => {
     setActiveMovie(movie);
-    setMovieSources([]);
-    setMovieSourceIdx(0);
-    setMovieLoading(true);
-    try {
-      const data = await api.getMovieServers(movie.url);
-      setMovieSources(data.sources);
-    } catch {
-      setMovieSources([]);
-    } finally {
-      setMovieLoading(false);
-    }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const openCategoriesHub = () => {
@@ -486,6 +581,7 @@ function EchadoApp() {
       tmdbId: null,
     });
     setEpisodes([]);
+    setActiveEpisode(null);
     setShowScheduleView(false);
     setShowCategoriesView(false);
     setShowFavoritesView(false);
@@ -500,13 +596,6 @@ function EchadoApp() {
       try {
         const epData = await api.getEpisodes(anime.id, lang);
         setEpisodes(epData.episodes);
-        if (epData.episodes.length > 0) {
-          const saved = watchHistory.find((h) => h.id === anime.id);
-          const resumeEp =
-            (saved && epData.episodes.find((e) => e.number === saved.lastEpisodeNumber)) ||
-            epData.episodes[0];
-          await playEpisode(resumeEp, detail, epData.episodes.length);
-        }
       } catch {
         setEpisodes([]);
       }
@@ -830,11 +919,191 @@ function EchadoApp() {
       </header>
 
       <main className="main-content">
-        {selectedAnime ? (
-          <div>
+        {selectedAnime && !activeEpisode ? (
+          <div className="anime-detail-view">
             <div className="top-action-bar">
               <button className="btn-secondary" onClick={() => setSelectedAnime(null)}>
                 <ArrowLeft size={16} /> Volver al catálogo
+              </button>
+              <div style={{ display: 'flex', gap: '0.6rem', flexWrap: 'wrap' }}>
+                <button
+                  className={isFavorite(selectedAnime.id) ? 'btn-primary' : 'btn-secondary'}
+                  onClick={() => toggleFavorite(selectedAnime)}
+                >
+                  <Heart size={16} /> {isFavorite(selectedAnime.id) ? 'En Mi Lista' : '+ Mi Lista'}
+                </button>
+                <button className="btn-secondary" onClick={() => pinAsFavorite(selectedAnime)}>
+                  <Sparkles size={16} color="var(--accent)" /> Usar como fondo
+                </button>
+              </div>
+            </div>
+
+            <section
+              style={{
+                position: 'relative',
+                borderRadius: '18px',
+                overflow: 'hidden',
+                border: '1px solid rgba(255,255,255,0.08)',
+                background: 'rgba(18, 18, 26, 0.85)',
+                marginBottom: '1.5rem',
+              }}
+            >
+              {selectedAnime.poster && (
+                <div
+                  style={{
+                    position: 'absolute',
+                    inset: 0,
+                    backgroundImage: `url(${selectedAnime.poster})`,
+                    backgroundSize: 'cover',
+                    backgroundPosition: 'center',
+                    filter: 'blur(28px) brightness(0.28)',
+                    transform: 'scale(1.1)',
+                    zIndex: 0,
+                  }}
+                />
+              )}
+              <div
+                style={{
+                  position: 'relative',
+                  zIndex: 1,
+                  display: 'flex',
+                  flexWrap: 'wrap',
+                  gap: '1.5rem',
+                  padding: '1.5rem',
+                  alignItems: 'flex-start',
+                }}
+              >
+                <img
+                  src={selectedAnime.poster}
+                  alt={selectedAnime.title}
+                  style={{
+                    width: '190px',
+                    maxWidth: '42vw',
+                    aspectRatio: '2 / 3',
+                    objectFit: 'cover',
+                    borderRadius: '12px',
+                    boxShadow: '0 14px 36px rgba(0,0,0,0.55)',
+                    flexShrink: 0,
+                  }}
+                />
+                <div style={{ flex: '1 1 260px', minWidth: 0 }}>
+                  <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', marginBottom: '0.6rem' }}>
+                    {selectedAnime.type && <span className="hero-badge">{selectedAnime.type}</span>}
+                    {selectedAnime.year && <span className="hero-badge">{selectedAnime.year}</span>}
+                    {selectedAnime.status && selectedAnime.status !== 'UNKNOWN' && (
+                      <span className="hero-badge">{selectedAnime.status}</span>
+                    )}
+                    {episodes.length > 0 && (
+                      <span className="hero-badge">{episodes.length} Episodios</span>
+                    )}
+                  </div>
+                  <h1 style={{ margin: '0 0 0.75rem', fontSize: 'clamp(1.4rem, 3vw, 2.1rem)', lineHeight: 1.15 }}>
+                    {selectedAnime.title}
+                  </h1>
+                  {selectedAnime.genres.length > 0 && (
+                    <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap', marginBottom: '0.9rem' }}>
+                      {selectedAnime.genres.map((g) => (
+                        <span
+                          key={g}
+                          style={{
+                            fontSize: '0.78rem',
+                            padding: '0.25rem 0.65rem',
+                            borderRadius: '999px',
+                            background: 'rgba(255,255,255,0.08)',
+                            border: '1px solid rgba(255,255,255,0.12)',
+                          }}
+                        >
+                          {g}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                  <p style={{ color: 'var(--text-muted)', lineHeight: 1.6, margin: '0 0 1.25rem', maxWidth: '72ch' }}>
+                    {selectedAnime.synopsis || 'Sinopsis no disponible.'}
+                  </p>
+                  {episodes.length > 0 && (() => {
+                    const saved = watchHistory.find((h) => h.id === selectedAnime.id);
+                    const targetEp =
+                      (saved && episodes.find((e) => e.number === saved.lastEpisodeNumber)) ||
+                      episodes[0];
+                    return (
+                      <button
+                        className="btn-primary"
+                        onClick={() => void playEpisode(targetEp, selectedAnime, episodes.length)}
+                      >
+                        <Play size={18} />{' '}
+                        {saved ? `Continuar Episodio ${targetEp.number}` : `Ver Episodio ${targetEp.number}`}
+                      </button>
+                    );
+                  })()}
+                </div>
+              </div>
+            </section>
+
+            <section>
+              <h2 style={{ marginBottom: '0.85rem' }}>
+                Capítulos ({episodes.length})
+              </h2>
+              {episodes.length > 0 ? (
+                <div
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))',
+                    gap: '0.75rem',
+                  }}
+                >
+                  {episodes.map((ep) => (
+                    <button
+                      key={ep.id}
+                      className="btn-secondary"
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: '0.75rem',
+                        padding: '0.85rem 1rem',
+                        textAlign: 'left',
+                        borderRadius: '12px',
+                      }}
+                      onClick={() => void playEpisode(ep, selectedAnime, episodes.length)}
+                    >
+                      <div style={{ minWidth: 0 }}>
+                        <div style={{ fontSize: '0.75rem', color: 'var(--accent)', fontWeight: 700 }}>
+                          Episodio {ep.number}
+                        </div>
+                        <div
+                          style={{
+                            fontWeight: 600,
+                            overflow: 'hidden',
+                            textOverflow: 'ellipsis',
+                            whiteSpace: 'nowrap',
+                          }}
+                        >
+                          {ep.title || `Episodio ${ep.number}`}
+                        </div>
+                      </div>
+                      <Play size={16} color="var(--accent)" style={{ flexShrink: 0 }} />
+                    </button>
+                  ))}
+                </div>
+              ) : (
+                <p style={{ color: 'var(--text-muted)' }}>
+                  {loading ? 'Cargando lista de capítulos...' : 'No se encontraron capítulos disponibles para este anime.'}
+                </p>
+              )}
+            </section>
+          </div>
+        ) : selectedAnime ? (
+          <div>
+            <div className="top-action-bar">
+              <button
+                className="btn-secondary"
+                onClick={() => {
+                  setActiveEpisode(null);
+                  setStreams(null);
+                }}
+              >
+                <ArrowLeft size={16} /> Volver a detalles
               </button>
               <div style={{ display: 'flex', gap: '0.6rem' }}>
                 <button
@@ -932,53 +1201,13 @@ function EchadoApp() {
                 ) : showMoviesView ? (
           <div>
             {activeMovie ? (
-              <div>
-                <div className="top-action-bar">
-                  <button className="btn-secondary" onClick={() => setActiveMovie(null)}>
-                    <ArrowLeft size={16} /> Volver a Echado Películas
-                  </button>
-                  <button
-                    className={isMovieFavorite(activeMovie.id) ? 'btn-primary' : 'btn-secondary'}
-                    onClick={() => toggleMovieFavorite(activeMovie)}
-                  >
-                    <Heart size={16} /> {isMovieFavorite(activeMovie.id) ? 'En Mi Lista' : '+ Mi Lista'}
-                  </button>
-                </div>
-
-                {movieSources[movieSourceIdx] ? (
-                  <>
-                    <VideoPlayer
-                      src={movieSources[movieSourceIdx].url}
-                      isM3U8={movieSources[movieSourceIdx].isM3U8}
-                    />
-                    {movieSources.length > 1 && (
-                      <div className="categories-bar" style={{ marginTop: '0.75rem' }}>
-                        <span className="categories-label">Servidores:</span>
-                        {movieSources.map((src, idx) => (
-                          <button
-                            key={`${src.quality}-${idx}`}
-                            className={`category-pill ${idx === movieSourceIdx ? 'active' : ''}`}
-                            onClick={() => setMovieSourceIdx(idx)}
-                          >
-                            {src.quality}
-                          </button>
-                        ))}
-                      </div>
-                    )}
-                  </>
-                ) : (
-                  <div className="video-wrapper video-placeholder">
-                    <img src={activeMovie.poster} alt={activeMovie.title} className="placeholder-bg" />
-                    <div className="placeholder-overlay">
-                      <Play size={42} color="var(--accent)" />
-                      <p>{movieLoading ? 'Cargando servidores de video desde PeliApi...' : 'No hay servidores disponibles para este título en este momento.'}</p>
-                    </div>
-                  </div>
-                )}
-                <h2 style={{ marginTop: '1rem' }}>
-                  {activeMovie.title} {activeMovie.year ? `(${activeMovie.year})` : ''}
-                </h2>
-              </div>
+              <MovieDetailView
+                movie={activeMovie}
+                isFavorite={isMovieFavorite(activeMovie.id)}
+                onToggleFavorite={toggleMovieFavorite}
+                onSelectMovie={(m) => openMoviePlayer(m)}
+                onBack={() => setActiveMovie(null)}
+              />
             ) : (
               <>
                 {moviesSubView === 'home' && moviesList[0] && (
@@ -1070,11 +1299,21 @@ function EchadoApp() {
                 {loading ? (
                   <SkeletonGrid />
                 ) : (() => {
-                    const filteredMovies =
+                    const baseMovies =
                       moviesSubView === 'favorites'
                         ? moviesFavorites
                         : moviesList;
-                    if (filteredMovies.length === 0) {
+                    const isSeriesItem = (m: MovieItem) =>
+                      m.type.toLowerCase().includes('serie') || /\/serie\/|^imdb:\/\/tv\/|^tvmaze:\/\//i.test(m.url);
+                    const moviesCount = baseMovies.filter((m) => !isSeriesItem(m)).length;
+                    const seriesCount = baseMovies.filter((m) => isSeriesItem(m)).length;
+                    const filteredMovies =
+                      movieTypeFilter === 'ALL'
+                        ? baseMovies
+                        : movieTypeFilter === 'SERIES'
+                          ? baseMovies.filter(isSeriesItem)
+                          : baseMovies.filter((m) => !isSeriesItem(m));
+                    if (baseMovies.length === 0) {
                       return (
                         <p style={{ color: 'var(--text-muted)', padding: '1rem 0' }}>
                           {moviesSubView === 'favorites'
@@ -1085,6 +1324,27 @@ function EchadoApp() {
                     }
                     return (
                       <>
+                      <div className="categories-bar" style={{ marginBottom: '1rem' }}>
+                        <span className="categories-label">Filtrar:</span>
+                        <button
+                          className={`category-pill ${movieTypeFilter === 'ALL' ? 'active' : ''}`}
+                          onClick={() => setMovieTypeFilter('ALL')}
+                        >
+                          Todos ({baseMovies.length})
+                        </button>
+                        <button
+                          className={`category-pill ${movieTypeFilter === 'MOVIE' ? 'active' : ''}`}
+                          onClick={() => setMovieTypeFilter('MOVIE')}
+                        >
+                          Películas ({moviesCount})
+                        </button>
+                        <button
+                          className={`category-pill ${movieTypeFilter === 'SERIES' ? 'active' : ''}`}
+                          onClick={() => setMovieTypeFilter('SERIES')}
+                        >
+                          Series ({seriesCount})
+                        </button>
+                      </div>
                       <div className="anime-grid">
                         {filteredMovies.map((movie) => (
                           <article
@@ -1423,53 +1683,13 @@ function EchadoApp() {
         ) : showMoviesView ? (
           <div>
             {activeMovie ? (
-              <div>
-                <div className="top-action-bar">
-                  <button className="btn-secondary" onClick={() => setActiveMovie(null)}>
-                    <ArrowLeft size={16} /> Volver a Echado Películas
-                  </button>
-                  <button
-                    className={isMovieFavorite(activeMovie.id) ? 'btn-primary' : 'btn-secondary'}
-                    onClick={() => toggleMovieFavorite(activeMovie)}
-                  >
-                    <Heart size={16} /> {isMovieFavorite(activeMovie.id) ? 'En Mi Lista' : '+ Mi Lista'}
-                  </button>
-                </div>
-
-                {movieSources[movieSourceIdx] ? (
-                  <>
-                    <VideoPlayer
-                      src={movieSources[movieSourceIdx].url}
-                      isM3U8={movieSources[movieSourceIdx].isM3U8}
-                    />
-                    {movieSources.length > 1 && (
-                      <div className="categories-bar" style={{ marginTop: '0.75rem' }}>
-                        <span className="categories-label">Servidores:</span>
-                        {movieSources.map((src, idx) => (
-                          <button
-                            key={`${src.quality}-${idx}`}
-                            className={`category-pill ${idx === movieSourceIdx ? 'active' : ''}`}
-                            onClick={() => setMovieSourceIdx(idx)}
-                          >
-                            {src.quality}
-                          </button>
-                        ))}
-                      </div>
-                    )}
-                  </>
-                ) : (
-                  <div className="video-wrapper video-placeholder">
-                    <img src={activeMovie.poster} alt={activeMovie.title} className="placeholder-bg" />
-                    <div className="placeholder-overlay">
-                      <Play size={42} color="var(--accent)" />
-                      <p>{movieLoading ? 'Cargando servidores de video desde PeliApi...' : 'No hay servidores disponibles para este título en este momento.'}</p>
-                    </div>
-                  </div>
-                )}
-                <h2 style={{ marginTop: '1rem' }}>
-                  {activeMovie.title} {activeMovie.year ? `(${activeMovie.year})` : ''}
-                </h2>
-              </div>
+              <MovieDetailView
+                movie={activeMovie}
+                isFavorite={isMovieFavorite(activeMovie.id)}
+                onToggleFavorite={toggleMovieFavorite}
+                onSelectMovie={(m) => openMoviePlayer(m)}
+                onBack={() => setActiveMovie(null)}
+              />
             ) : (
               <>
                 {moviesSubView === 'home' && moviesList[0] && (
@@ -1561,11 +1781,21 @@ function EchadoApp() {
                 {loading ? (
                   <SkeletonGrid />
                 ) : (() => {
-                    const filteredMovies =
+                    const baseMovies =
                       moviesSubView === 'favorites'
                         ? moviesFavorites
                         : moviesList;
-                    if (filteredMovies.length === 0) {
+                    const isSeriesItem = (m: MovieItem) =>
+                      m.type.toLowerCase().includes('serie') || /\/serie\/|^imdb:\/\/tv\/|^tvmaze:\/\//i.test(m.url);
+                    const moviesCount = baseMovies.filter((m) => !isSeriesItem(m)).length;
+                    const seriesCount = baseMovies.filter((m) => isSeriesItem(m)).length;
+                    const filteredMovies =
+                      movieTypeFilter === 'ALL'
+                        ? baseMovies
+                        : movieTypeFilter === 'SERIES'
+                          ? baseMovies.filter(isSeriesItem)
+                          : baseMovies.filter((m) => !isSeriesItem(m));
+                    if (baseMovies.length === 0) {
                       return (
                         <p style={{ color: 'var(--text-muted)', padding: '1rem 0' }}>
                           {moviesSubView === 'favorites'
@@ -1576,6 +1806,27 @@ function EchadoApp() {
                     }
                     return (
                       <>
+                      <div className="categories-bar" style={{ marginBottom: '1rem' }}>
+                        <span className="categories-label">Filtrar:</span>
+                        <button
+                          className={`category-pill ${movieTypeFilter === 'ALL' ? 'active' : ''}`}
+                          onClick={() => setMovieTypeFilter('ALL')}
+                        >
+                          Todos ({baseMovies.length})
+                        </button>
+                        <button
+                          className={`category-pill ${movieTypeFilter === 'MOVIE' ? 'active' : ''}`}
+                          onClick={() => setMovieTypeFilter('MOVIE')}
+                        >
+                          Películas ({moviesCount})
+                        </button>
+                        <button
+                          className={`category-pill ${movieTypeFilter === 'SERIES' ? 'active' : ''}`}
+                          onClick={() => setMovieTypeFilter('SERIES')}
+                        >
+                          Series ({seriesCount})
+                        </button>
+                      </div>
                       <div className="anime-grid">
                         {filteredMovies.map((movie) => (
                           <article
@@ -2011,53 +2262,13 @@ function EchadoApp() {
             ) : showMoviesView ? (
           <div>
             {activeMovie ? (
-              <div>
-                <div className="top-action-bar">
-                  <button className="btn-secondary" onClick={() => setActiveMovie(null)}>
-                    <ArrowLeft size={16} /> Volver a Echado Películas
-                  </button>
-                  <button
-                    className={isMovieFavorite(activeMovie.id) ? 'btn-primary' : 'btn-secondary'}
-                    onClick={() => toggleMovieFavorite(activeMovie)}
-                  >
-                    <Heart size={16} /> {isMovieFavorite(activeMovie.id) ? 'En Mi Lista' : '+ Mi Lista'}
-                  </button>
-                </div>
-
-                {movieSources[movieSourceIdx] ? (
-                  <>
-                    <VideoPlayer
-                      src={movieSources[movieSourceIdx].url}
-                      isM3U8={movieSources[movieSourceIdx].isM3U8}
-                    />
-                    {movieSources.length > 1 && (
-                      <div className="categories-bar" style={{ marginTop: '0.75rem' }}>
-                        <span className="categories-label">Servidores:</span>
-                        {movieSources.map((src, idx) => (
-                          <button
-                            key={`${src.quality}-${idx}`}
-                            className={`category-pill ${idx === movieSourceIdx ? 'active' : ''}`}
-                            onClick={() => setMovieSourceIdx(idx)}
-                          >
-                            {src.quality}
-                          </button>
-                        ))}
-                      </div>
-                    )}
-                  </>
-                ) : (
-                  <div className="video-wrapper video-placeholder">
-                    <img src={activeMovie.poster} alt={activeMovie.title} className="placeholder-bg" />
-                    <div className="placeholder-overlay">
-                      <Play size={42} color="var(--accent)" />
-                      <p>{movieLoading ? 'Cargando servidores de video desde PeliApi...' : 'No hay servidores disponibles para este título en este momento.'}</p>
-                    </div>
-                  </div>
-                )}
-                <h2 style={{ marginTop: '1rem' }}>
-                  {activeMovie.title} {activeMovie.year ? `(${activeMovie.year})` : ''}
-                </h2>
-              </div>
+              <MovieDetailView
+                movie={activeMovie}
+                isFavorite={isMovieFavorite(activeMovie.id)}
+                onToggleFavorite={toggleMovieFavorite}
+                onSelectMovie={(m) => openMoviePlayer(m)}
+                onBack={() => setActiveMovie(null)}
+              />
             ) : (
               <>
                 {moviesSubView === 'home' && moviesList[0] && (
@@ -2149,11 +2360,21 @@ function EchadoApp() {
                 {loading ? (
                   <SkeletonGrid />
                 ) : (() => {
-                    const filteredMovies =
+                    const baseMovies =
                       moviesSubView === 'favorites'
                         ? moviesFavorites
                         : moviesList;
-                    if (filteredMovies.length === 0) {
+                    const isSeriesItem = (m: MovieItem) =>
+                      m.type.toLowerCase().includes('serie') || /\/serie\/|^imdb:\/\/tv\/|^tvmaze:\/\//i.test(m.url);
+                    const moviesCount = baseMovies.filter((m) => !isSeriesItem(m)).length;
+                    const seriesCount = baseMovies.filter((m) => isSeriesItem(m)).length;
+                    const filteredMovies =
+                      movieTypeFilter === 'ALL'
+                        ? baseMovies
+                        : movieTypeFilter === 'SERIES'
+                          ? baseMovies.filter(isSeriesItem)
+                          : baseMovies.filter((m) => !isSeriesItem(m));
+                    if (baseMovies.length === 0) {
                       return (
                         <p style={{ color: 'var(--text-muted)', padding: '1rem 0' }}>
                           {moviesSubView === 'favorites'
@@ -2164,6 +2385,27 @@ function EchadoApp() {
                     }
                     return (
                       <>
+                      <div className="categories-bar" style={{ marginBottom: '1rem' }}>
+                        <span className="categories-label">Filtrar:</span>
+                        <button
+                          className={`category-pill ${movieTypeFilter === 'ALL' ? 'active' : ''}`}
+                          onClick={() => setMovieTypeFilter('ALL')}
+                        >
+                          Todos ({baseMovies.length})
+                        </button>
+                        <button
+                          className={`category-pill ${movieTypeFilter === 'MOVIE' ? 'active' : ''}`}
+                          onClick={() => setMovieTypeFilter('MOVIE')}
+                        >
+                          Películas ({moviesCount})
+                        </button>
+                        <button
+                          className={`category-pill ${movieTypeFilter === 'SERIES' ? 'active' : ''}`}
+                          onClick={() => setMovieTypeFilter('SERIES')}
+                        >
+                          Series ({seriesCount})
+                        </button>
+                      </div>
                       <div className="anime-grid">
                         {filteredMovies.map((movie) => (
                           <article

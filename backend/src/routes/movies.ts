@@ -26,16 +26,32 @@ export async function registerMovieRoutes(app: FastifyInstance): Promise<void> {
     }
   });
 
-  app.get<{ Querystring: { url?: string } }>('/api/v1/movies/servers', async (req, reply) => {
+  app.get<{ Querystring: { url?: string } }>('/api/v1/movies/info', async (req, reply) => {
     const url = req.query.url?.trim();
     if (!url) return reply.code(400).send({ error: 'Query parameter "url" is required' });
     try {
-      return await peliApiProvider.getServers(url);
+      return await peliApiProvider.getInfo(url);
     } catch (err) {
       app.log.error(err);
-      return reply.code(502).send({ error: 'Failed to load movie servers' });
+      return reply.code(502).send({ error: 'Failed to load movie info' });
     }
   });
+
+  app.get<{ Querystring: { url?: string; season?: string; episode?: string } }>(
+    '/api/v1/movies/servers',
+    async (req, reply) => {
+      const url = req.query.url?.trim();
+      if (!url) return reply.code(400).send({ error: 'Query parameter "url" is required' });
+      try {
+        const season = req.query.season ? Number(req.query.season) : 1;
+        const episode = req.query.episode ? Number(req.query.episode) : 1;
+        return await peliApiProvider.getServers(url, season, episode);
+      } catch (err) {
+        app.log.error(err);
+        return reply.code(502).send({ error: 'Failed to load movie servers' });
+      }
+    }
+  );
 
   app.get<{ Querystring: { url?: string } }>('/api/v1/movies/roku/stream', async (req, reply) => {
     const url = req.query.url?.trim();
