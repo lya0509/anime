@@ -1,6 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { peliApiProvider } from '../providers/peliapi.ts';
 import { tmdbProvider } from '../providers/tmdb.ts';
+import { anime1vProvider } from '../providers/anime1v.ts';
 
 export async function registerMovieRoutes(app: FastifyInstance): Promise<void> {
   app.get<{ Querystring: { page?: string; type?: string; genre?: string } }>(
@@ -68,12 +69,47 @@ export async function registerMovieRoutes(app: FastifyInstance): Promise<void> {
   app.get<{ Querystring: { url?: string } }>('/api/v1/movies/roku/stream', async (req, reply) => {
     const url = req.query.url?.trim();
     if (!url) return reply.code(400).send({ error: 'Query parameter "url" is required' });
+
+    const forwardedProto = req.headers['x-forwarded-proto'];
+    const proto =
+      (Array.isArray(forwardedProto) ? forwardedProto[0] : forwardedProto)?.split(',')[0]?.trim() ||
+      req.protocol ||
+      'http';
+    const host = req.headers.host || 'localhost:4000';
+    const publicBase = `${proto}://${host}`;
+
+    const rewriteOrigin = (rawUrl: string): string => {
+      try {
+        const parsed = new URL(rawUrl);
+        if (parsed.pathname.startsWith('/api/v1/proxy/hls')) {
+          return `${publicBase}${parsed.pathname}${parsed.search}`;
+        }
+      } catch {
+        // keep rawUrl
+      }
+      return rawUrl;
+    };
+
     try {
       const { sources } = await peliApiProvider.getServers(url);
-      const direct = sources.find((s) => s.isM3U8 || s.url.endsWith('.mp4'));
+      const direct = sources.find((s) => s.isM3U8 || s.url.includes('.mp4'));
       if (direct) {
-        return { url: direct.url, streamFormat: direct.isM3U8 ? 'hls' : 'mp4' };
+        const proxied = direct.url.includes('/api/v1/proxy/hls')
+          ? rewriteOrigin(direct.url)
+          : `${publicBase}/api/v1/proxy/hls?url=${encodeURIComponent(direct.url)}`;
+        return { url: proxied, streamFormat: direct.isM3U8 ? 'hls' : 'mp4' };
       }
+
+      // Attempt to extract direct HLS/MP4 from embed mirrors via anime1v-api resolver
+      const embedUrls = sources.map((s) => s.url).filter(Boolean);
+      const resolved = await anime1vProvider.resolveEmbedUrlsToDirectStream(embedUrls);
+      if (resolved) {
+        return {
+          url: rewriteOrigin(resolved.proxiedHlsUrl),
+          streamFormat: resolved.mediaType === 'hls' ? 'hls' : 'mp4',
+        };
+      }
+
       return reply.code(404).send({
         error: 'Esta película solo tiene servidores web embebidos (sin stream HLS/MP4 directo para Roku).',
       });

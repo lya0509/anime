@@ -3,14 +3,43 @@ sub init()
 end sub
 
 sub resolveStream()
-    url = m.top.bffUrl + "/catalog/roku/stream?animeId=" + m.top.animeId + "&ep=" + m.top.episode.toStr()
+    port = CreateObject("roMessagePort")
     req = CreateObject("roUrlTransfer")
+    req.SetMessagePort(port)
+    if m.top.movieUrl <> ""
+        url = m.top.bffUrl + "/movies/roku/stream?url=" + req.Escape(m.top.movieUrl)
+    else
+        url = m.top.bffUrl + "/catalog/roku/stream?animeId=" + m.top.animeId + "&ep=" + m.top.episode.toStr()
+    end if
     req.SetUrl(url)
     req.SetCertificatesFile("common:/certs/ca-bundle.crt")
-    raw = req.GetToString()
+    req.InitClientCertificates()
+
+    if not req.AsyncGetToString()
+        m.top.errorMsg = "No se pudo iniciar la petición al BFF"
+        return
+    end if
+
+    msg = wait(25000, port)
+    if type(msg) <> "roUrlEvent"
+        req.AsyncCancel()
+        m.top.errorMsg = "Tiempo de espera agotado buscando el stream"
+        return
+    end if
+
+    code = msg.GetResponseCode()
+    raw = msg.GetString()
+
+    if code = 404
+        m.top.errorMsg = "Este episodio no tiene stream directo para Roku"
+        return
+    else if code < 200 or code >= 300
+        m.top.errorMsg = "Error del servidor BFF (HTTP " + code.toStr() + ")"
+        return
+    end if
 
     if raw = "" or raw = invalid
-        m.top.errorMsg = "No se pudo contactar al BFF"
+        m.top.errorMsg = "Respuesta vacía del BFF"
         return
     end if
 

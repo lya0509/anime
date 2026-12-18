@@ -1,5 +1,5 @@
 sub init()
-    m.bffUrl = "https://dts-contamination-sitemap-expenditures.trycloudflare.com/api/v1"
+    m.bffUrl = "https://arranged-vanilla-rover-notes.trycloudflare.com/api/v1"
     m.reg = CreateObject("roRegistrySection", "echado")
 
     m.bgWallpaper = m.top.findNode("bgWallpaper")
@@ -17,6 +17,7 @@ sub init()
     m.randomSelected = {}
     m.randomMatch = "any"
     m.videoPlayer = m.top.findNode("videoPlayer")
+    m.videoPlayer.observeField("state", "onVideoPlayerState")
     m.loadingOverlay = m.top.findNode("loadingOverlay")
     m.introVideo = m.top.findNode("introVideo")
     m.introVideo.observeField("state", "onIntroVideoState")
@@ -555,7 +556,18 @@ sub onItemSelected()
     m.selectedPoster = item.HDPosterUrl
 
     if item.shortDescriptionLine2 = "movie"
-        m.statusLabel.text = "Película seleccionada: " + item.title + " (requiere stream directo HLS/MP4)"
+        movieTarget = item.url
+        if movieTarget = invalid or movieTarget = ""
+            m.statusLabel.text = "Película sin enlace disponible: " + item.title
+            return
+        end if
+        showLoading("Resolviendo película: " + item.title + "...")
+        m.streamTask = CreateObject("roSGNode", "StreamTask")
+        m.streamTask.bffUrl = m.bffUrl
+        m.streamTask.movieUrl = movieTarget
+        m.streamTask.observeField("streamUrl", "onStreamResolved")
+        m.streamTask.observeField("errorMsg", "onStreamError")
+        m.streamTask.control = "RUN"
         return
     end if
 
@@ -684,6 +696,7 @@ end sub
 sub onStreamResolved()
     hideLoading()
     if m.streamTask.streamUrl <> ""
+        print "[ECHADO-QA] Playing streamFormat=" + m.streamTask.streamFormat + " url=" + m.streamTask.streamUrl
         videoContent = CreateObject("roSGNode", "ContentNode")
         videoContent.url = m.streamTask.streamUrl
         videoContent.title = m.detailTitle.text
@@ -697,10 +710,29 @@ sub onStreamResolved()
     end if
 end sub
 
+sub onVideoPlayerState()
+    st = m.videoPlayer.state
+    print "[ECHADO-QA] VideoPlayer state=" + st
+    if st = "error"
+        errCode = m.videoPlayer.errorCode.toStr()
+        errMsg = m.videoPlayer.errorMsg
+        print "[ECHADO-QA] VideoPlayer ERROR code=" + errCode + " msg=" + errMsg
+        m.videoPlayer.control = "stop"
+        m.videoPlayer.visible = false
+        m.detailMeta.text = "Error de reproducción (" + errCode + "): " + errMsg
+        if m.detailGroup.visible
+            m.episodeList.setFocus(true)
+        else
+            m.rowList.setFocus(true)
+        end if
+    end if
+end sub
+
 sub onStreamError()
     hideLoading()
     if m.streamTask.errorMsg <> ""
         m.detailMeta.text = m.streamTask.errorMsg
+        m.statusLabel.text = m.streamTask.errorMsg
     end if
 end sub
 

@@ -3,6 +3,7 @@
   <interface>
     <field id="bffUrl" type="string" />
     <field id="animeId" type="string" />
+    <field id="movieUrl" type="string" value="" />
     <field id="episode" type="integer" value="1" />
     <field id="streamUrl" type="string" />
     <field id="streamFormat" type="string" value="hls" />

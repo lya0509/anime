@@ -177,31 +177,19 @@ export const anime1vProvider = {
     };
   },
 
-  async resolveDirectStreamForRokuAndMp4(
-    title: string,
-    episodeNumber: number
+  async resolveEmbedUrlsToDirectStream(
+    urls: string[]
   ): Promise<{ streamUrl: string; proxiedHlsUrl: string; mediaType: string } | null> {
+    const cleanUrls = urls.filter(
+      (u): u is string => Boolean(u) && !u.includes('hqq.tv') && !u.includes('netu')
+    );
+    if (!cleanUrls.length) return null;
     try {
-      const slug = title
-        .toLowerCase()
-        .replace(/[^a-z0-9\s-]/g, '')
-        .trim()
-        .replace(/\s+/g, '-');
-      const tioUrl = `https://tioanime.com/ver/${slug}-${episodeNumber}`;
-      const ep = await fetchJson<{
-        data?: { servers?: { sub?: EpisodeServerItem[] } };
-      }>(`/api/v1/anime/episode?url=${encodeURIComponent(tioUrl)}`, 10000);
-
-      const urls = (ep.data?.servers?.sub ?? [])
-        .map((s) => s.url)
-        .filter((u): u is string => Boolean(u) && !u.includes('hqq.tv') && !u.includes('netu'));
-      if (!urls.length) return null;
-
       const resolved = await fetchJson<{
         success?: boolean;
         streamUrl?: string;
         mediaType?: string;
-      }>(`/api/v1/anime/resolve?urls=${encodeURIComponent(JSON.stringify(urls))}`, 20000);
+      }>(`/api/v1/anime/resolve?urls=${encodeURIComponent(JSON.stringify(cleanUrls))}`, 20000);
 
       if (!resolved.success || !resolved.streamUrl) return null;
       const baseProxyUrl = `${config.publicUrl}/api/v1/proxy/hls`;
@@ -213,5 +201,49 @@ export const anime1vProvider = {
     } catch {
       return null;
     }
+  },
+
+  async resolveDirectStreamForRokuAndMp4(
+    title: string,
+    episodeNumber: number
+  ): Promise<{ streamUrl: string; proxiedHlsUrl: string; mediaType: string } | null> {
+    // 1. Fast path: TioAnime direct slug
+    try {
+      const slug = title
+        .toLowerCase()
+        .replace(/[^a-z0-9\s-]/g, '')
+        .trim()
+        .replace(/\s+/g, '-');
+      const tioUrl = `https://tioanime.com/ver/${slug}-${episodeNumber}`;
+      const ep = await fetchJson<{
+        data?: { servers?: { sub?: EpisodeServerItem[] } };
+      }>(`/api/v1/anime/episode?url=${encodeURIComponent(tioUrl)}`, 8000);
+
+      const tioUrls = (ep.data?.servers?.sub ?? [])
+        .map((s) => s.url)
+        .filter((u): u is string => Boolean(u));
+      const directTio = await this.resolveEmbedUrlsToDirectStream(tioUrls);
+      if (directTio) return directTio;
+    } catch {
+      // Fallback to AnimeAV1 search below
+    }
+
+    // 2. Accurate search path: AnimeAV1 search -> extract embed URLs -> resolve direct MP4/HLS
+    try {
+      const epRes = await this.resolveEpisodeByTitle(
+        title,
+        episodeNumber,
+        `roku-${episodeNumber}`,
+        undefined,
+        'animeav1.com'
+      );
+      const av1Urls = epRes.sources.map((s) => s.url).filter(Boolean);
+      const directAv1 = await this.resolveEmbedUrlsToDirectStream(av1Urls);
+      if (directAv1) return directAv1;
+    } catch {
+      // ignore
+    }
+
+    return null;
   },
 };

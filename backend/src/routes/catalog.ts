@@ -197,52 +197,116 @@ export async function registerCatalogRoutes(app: FastifyInstance): Promise<void>
         return reply.code(400).send({ error: 'animeId is required' });
       }
       const epNum = Math.max(1, Number(ep) || 1);
-      let lookupTitle = animeId;
+
+      // Compute active public origin dynamically so Cloudflare/LAN URLs never go stale
+      const forwardedProto = req.headers['x-forwarded-proto'];
+      const proto =
+        (Array.isArray(forwardedProto) ? forwardedProto[0] : forwardedProto)?.split(',')[0]?.trim() ||
+        req.protocol ||
+        'http';
+      const host = req.headers.host || 'localhost:4000';
+      const publicBase = `${proto}://${host}`;
+
+      const rewriteOrigin = (rawUrl: string): string => {
+        try {
+          const parsed = new URL(rawUrl);
+          if (parsed.pathname.startsWith('/api/v1/proxy/hls')) {
+            return `${publicBase}${parsed.pathname}${parsed.search}`;
+          }
+        } catch {
+          // keep rawUrl
+        }
+        return rawUrl;
+      };
+
+      const candidateSet = new Set<string>();
+      const addCandidate = (t?: string) => {
+        if (!t) return;
+        const clean = t.trim();
+        if (!clean) return;
+        candidateSet.add(clean);
+        const stripped = clean
+          .replace(/\b(\d+(?:st|nd|rd|th)\s+Season|Season\s+\d+|Part\s+\d+|Cour\s+\d+)\b/gi, '')
+          .replace(/\s{2,}/g, ' ')
+          .trim();
+        if (stripped && stripped.length >= 3) {
+          candidateSet.add(stripped);
+        }
+      };
+
       if (animeId.startsWith('anilist-')) {
         try {
           const detail = (await anilistProvider.getDetail(
             Number(animeId.replace('anilist-', '')),
             'en'
           )) as { romajiTitle?: string; title?: string };
-          lookupTitle = detail.romajiTitle || detail.title || lookupTitle;
+          addCandidate(detail.romajiTitle);
+          addCandidate(detail.title);
         } catch {
           // keep animeId
         }
       }
-      const resolved = await anime1vProvider.resolveDirectStreamForRokuAndMp4(lookupTitle, epNum);
-      if (resolved) {
-        return {
-          animeId,
-          episode: epNum,
-          title: lookupTitle,
-          url: resolved.proxiedHlsUrl,
-          streamFormat: resolved.mediaType === 'hls' ? 'hls' : 'mp4',
-        };
+      if (candidateSet.size === 0) {
+        addCandidate(animeId);
       }
 
-      // Fallback: HiAnime direct HLS (.m3u8) proxied cleanly without ads
-      try {
-        const searchRes = await hiAnimeProvider.search(lookupTitle, 1);
-        const first = searchRes.results[0];
-        if (first?.id) {
+      const candidates = Array.from(candidateSet);
+      const primaryTitle = candidates[0] ?? animeId;
+
+      // 1. Primary: AnimeAV1 direct HLS/MP4 across all title variants
+      for (const candidateTitle of candidates) {
+        try {
+          const resolved = await anime1vProvider.resolveDirectStreamForRokuAndMp4(
+            candidateTitle,
+            epNum
+          );
+          if (resolved) {
+            return {
+              animeId,
+              episode: epNum,
+              title: primaryTitle,
+              url: rewriteOrigin(resolved.proxiedHlsUrl),
+              streamFormat: resolved.mediaType === 'hls' ? 'hls' : 'mp4',
+            };
+          }
+        } catch {
+          // Try next variant
+        }
+      }
+
+      // 2. Fallback: HiAnime direct HLS (.m3u8) proxied through BFF with Referer
+      for (const candidateTitle of candidates) {
+        try {
+          const searchRes = await hiAnimeProvider.search(candidateTitle, 1);
+          const first = searchRes.results[0];
+          if (!first?.id) continue;
           const eps = await hiAnimeProvider.getEpisodes(first.id);
           const targetEp = eps.find((e) => e.number === epNum) ?? eps[0];
-          if (targetEp?.id) {
-            const streams = await hiAnimeProvider.getEpisodeStreams(targetEp.id);
-            const hlsSource = streams.sources.find((s) => s.isM3U8 || s.url.includes('.m3u8'));
-            if (hlsSource?.url) {
-              return {
-                animeId,
-                episode: epNum,
-                title: lookupTitle,
-                url: hlsSource.url,
-                streamFormat: 'hls',
-              };
+          if (!targetEp?.id) continue;
+
+          for (const server of ['hd-1', 'hd-2']) {
+            try {
+              const streams = await hiAnimeProvider.getEpisodeStreams(targetEp.id, server, 'sub');
+              const hlsSource = streams.sources.find((s) => s.isM3U8 || s.url.includes('.m3u8'));
+              if (hlsSource?.url) {
+                const proxiedUrl = hlsSource.url.includes('/api/v1/proxy/hls')
+                  ? rewriteOrigin(hlsSource.url)
+                  : `${publicBase}/api/v1/proxy/hls?url=${encodeURIComponent(hlsSource.url)}`;
+                return {
+                  animeId,
+                  episode: epNum,
+                  title: primaryTitle,
+                  url: proxiedUrl,
+                  streamFormat: 'hls',
+                };
+              }
+            } catch {
+              // Try next server
             }
           }
+        } catch {
+          // ignore fallback error
         }
-      } catch {
-        // ignore fallback error
       }
 
       return reply.code(404).send({ error: 'No direct HLS/MP4 stream found for Roku' });
