@@ -2,6 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { peliApiProvider } from '../providers/peliapi.ts';
 import { tmdbProvider } from '../providers/tmdb.ts';
 import { anime1vProvider } from '../providers/anime1v.ts';
+import { extractHlsFromEmbeds } from '../services/hlsExtractor.ts';
 
 export async function registerMovieRoutes(app: FastifyInstance): Promise<void> {
   app.get<{ Querystring: { page?: string; type?: string; genre?: string } }>(
@@ -107,6 +108,16 @@ export async function registerMovieRoutes(app: FastifyInstance): Promise<void> {
         return {
           url: rewriteOrigin(resolved.proxiedHlsUrl),
           streamFormat: resolved.mediaType === 'hls' ? 'hls' : 'mp4',
+        };
+      }
+
+      // Headless Chromium fallback: intercept real .m3u8/.mp4 from JS embed players
+      const extracted = await extractHlsFromEmbeds(embedUrls);
+      if (extracted) {
+        const refParam = extracted.referer ? `&ref=${encodeURIComponent(extracted.referer)}` : '';
+        return {
+          url: `${publicBase}/api/v1/proxy/hls?url=${encodeURIComponent(extracted.url)}${refParam}`,
+          streamFormat: extracted.streamFormat,
         };
       }
 

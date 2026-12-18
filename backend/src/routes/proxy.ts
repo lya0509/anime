@@ -72,7 +72,13 @@ export async function registerProxyRoutes(app: FastifyInstance): Promise<void> {
 
     if (isM3u8Resource(finalUrl, contentType)) {
       const playlistText = await upstream.text();
-      const baseProxyUrl = `${config.publicUrl}/api/v1/proxy/hls`;
+      const forwardedProto = req.headers['x-forwarded-proto'];
+      const proto =
+        (Array.isArray(forwardedProto) ? forwardedProto[0] : forwardedProto)?.split(',')[0]?.trim() ||
+        req.protocol ||
+        'http';
+      const host = req.headers.host || 'localhost:4000';
+      const baseProxyUrl = `${proto}://${host}/api/v1/proxy/hls`;
       const rewritten = rewriteM3u8Playlist(playlistText, finalUrl, baseProxyUrl, ref);
 
       reply

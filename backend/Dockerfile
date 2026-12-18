@@ -1,6 +1,7 @@
 FROM node:22-alpine
 
-RUN apk add --no-cache ffmpeg
+RUN apk add --no-cache ffmpeg chromium
+ENV CHROMIUM_PATH=/usr/bin/chromium-browser
 
 WORKDIR /app
 
