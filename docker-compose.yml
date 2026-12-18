@@ -143,10 +143,12 @@ services:
       PELI_API_URL: http://peli-api:3004
       JKANIME_SCRAPER_URL: http://jkanime-api:3005
       TMDB_API_KEY: ${TMDB_API_KEY:-}
+      LOCAL_MOVIES_DIR: /app/media/movies
     ports:
       - "4000:4000"
     volumes:
       - downloads_data:/app/downloads
+      - ./media/movies:/app/media/movies
     depends_on:
       postgres:
         condition: service_healthy
