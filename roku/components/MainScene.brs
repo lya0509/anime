@@ -1,5 +1,5 @@
 sub init()
-    m.bffUrl = "https://arranged-vanilla-rover-notes.trycloudflare.com/api/v1"
+    m.bffUrl = "https://your-bff-domain.example.com/api/v1"
     m.reg = CreateObject("roRegistrySection", "echado")
 
     m.bgWallpaper = m.top.findNode("bgWallpaper")
